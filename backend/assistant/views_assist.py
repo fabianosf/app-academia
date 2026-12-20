@@ -222,6 +222,10 @@ class DemoLocalMediaView(APIView):
             path = Path(settings.BASE_DIR) / "media" / "demo_samples" / "sample.mp4"
         else:
             return Response({"detail": "Ficheiro inválido."}, status=404)
+        if not IsPlatformAdmin().has_permission(request, self):
+            demos = ExerciseDemo.objects.filter(media_url__endswith="/" + name)
+            if not demos.filter(status=ExerciseDemo.Status.APPROVED).exists() and not DemoGenerationJob.objects.filter(demo__in=demos, request__user=request.user).exists():
+                return Response({"detail": "Ficheiro não encontrado."}, status=404)
         if not path.is_file():
             return Response({"detail": "Não encontrado."}, status=404)
         return FileResponse(path.open("rb"), content_type="video/mp4", filename=name)

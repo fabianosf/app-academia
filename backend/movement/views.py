@@ -18,7 +18,7 @@ class MovementAnalyzeView(APIView):
                 {"detail": "Consentimento explícito é obrigatório."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        consent = bool(request.data.get("consentAccepted"))
+        consent = request.data.get("consentAccepted") is True
         if not consent:
             return Response(
                 {"detail": "Aceite o consentimento para usar a análise."},

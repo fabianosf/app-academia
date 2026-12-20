@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { Button, Progress, Textarea } from "@/components/ui/primitives";
 import { useApp } from "@/hooks/AppContext";
@@ -10,10 +10,11 @@ const difficulties = ["Muito fácil", "Fácil", "Ideal", "Difícil", "Muito dif�
 
 export function ExecutePage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { workouts, exerciseById, toast, refreshTraining } = useApp();
-  const workout = workouts.find((w) => w.id === id) ?? workouts[0];
+  const workout = workouts.find((w) => w.id === id);
   const list = useMemo(
-    () => workout?.exerciseIds.map(exerciseById).filter(Boolean) as Exercise[],
+    () => (workout?.exerciseIds.map(exerciseById).filter(Boolean) ?? []) as Exercise[],
     [workout, exerciseById],
   );
   const startedAt = useRef(new Date().toISOString());
@@ -26,7 +27,7 @@ export function ExecutePage() {
   const [saving, setSaving] = useState(false);
   const [difficulty, setDifficulty] = useState<(typeof difficulties)[number]>("Ideal");
   const [note, setNote] = useState("");
-  const [music, setMusic] = useState(true);
+
   const exercise = list[index];
 
   useEffect(() => {
@@ -77,6 +78,7 @@ export function ExecutePage() {
           to="/dashboard"
           className="mt-4 inline-block"
           onClick={async (e) => {
+            e.preventDefault();
             if (saving) {
               e.preventDefault();
               return;
@@ -96,6 +98,7 @@ export function ExecutePage() {
               });
               await refreshTraining();
               toast("Treino concluído.");
+              navigate("/dashboard", { replace: true });
             } catch {
               e.preventDefault();
               toast("Não foi possível salvar o treino.");
@@ -115,7 +118,7 @@ export function ExecutePage() {
       <Progress value={((index + (setNo - 1) / exercise.sets) / list.length) * 100} />
       <h1 className="mt-4 font-display text-3xl font-semibold">{exercise.name}</h1>
       <div className="mt-4 grid h-64 place-items-center rounded-3xl bg-gradient-to-br from-orange-100 via-white to-stone-100 text-stone-500">
-        Área de vídeo / animação demonstrativa
+        Demonstração em vídeo não disponível para este exercício
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
         <Stat label="Série" value={`${setNo}/${exercise.sets}`} />
@@ -137,7 +140,7 @@ export function ExecutePage() {
         <Button onClick={finishSet}>Concluir exercício</Button>
         <Link to={`/treinos/${workout.id}`}><Button variant="ghost">Ver execução</Button></Link>
         <Link to="/nina"><Button variant="ghost">Tirar dúvida com a Aster</Button></Link>
-        <Button variant="ghost" onClick={() => setMusic((m) => !m)}>{music ? "Música ligada" : "Música pausada"}</Button>
+
       </div>
       <p className="mt-4 text-sm text-stone-600">{exercise.tip}</p>
     </div>

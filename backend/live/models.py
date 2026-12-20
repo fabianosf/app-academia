@@ -79,3 +79,13 @@ class ClassReservation(models.Model):
 
     def __str__(self):
         return f"{self.user} → {self.live_class}"
+
+
+class LiveMessage(models.Model):
+    live_class = models.ForeignKey(LiveClass, on_delete=models.CASCADE, related_name="messages")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    text = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["live_class", "-id"])]

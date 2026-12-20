@@ -114,8 +114,9 @@ class WorkoutPlanApiTests(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
         self.assertIn("summary", res.data)
-        self.assertTrue(res.data["weeklySchedule"])
-        self.assertTrue(res.data["notes"])
+        self.assertEqual(res.data["weeklySchedule"], [])
+        self.assertEqual(res.data["status"], "needs_review")
+        self.assertEqual(res.data["source"], "catalog")
 
 
 @override_settings(

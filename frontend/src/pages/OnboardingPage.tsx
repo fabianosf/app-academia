@@ -15,18 +15,21 @@ const gear = ["Nenhum", "Colchonete", "Elástico", "Halteres", "Banco", "Barra",
 
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const { profile, setProfile, setOnboarded } = useApp();
+  const { profile, setProfile } = useApp();
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(profile);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const toggleGear = (item: string) => {
     setDraft((d) => ({ ...d, equipment: d.equipment.includes(item) ? d.equipment.filter((x) => x !== item) : [...d.equipment, item] }));
   };
 
-  const finish = () => {
-    setProfile(draft);
-    setOnboarded(true);
-    navigate("/dashboard", { replace: true });
+  const finish = async () => {
+    setSaving(true); setError("");
+    try { await setProfile(draft); navigate("/nina", { replace: true }); }
+    catch { setError("Não foi possível salvar seu perfil. Tente novamente."); }
+    finally { setSaving(false); }
   };
 
   return (
@@ -58,18 +61,19 @@ export function OnboardingPage() {
         )}
         {step === 7 && (
           <div className="space-y-3">
-            <h1 className="font-display text-xl font-semibold">Seu plano sugerido</h1>
+            <h1 className="font-display text-xl font-semibold">Confira seu perfil</h1>
             <p className="text-sm text-stone-600">{draft.goal} · {draft.level} · {draft.place} · {draft.weeklyFrequency}x por semana · {draft.sessionMinutes} min</p>
             <Card className="bg-orange-50 p-4">
-              <p className="font-medium">Funcional equilibrado</p>
-              <p className="text-sm text-stone-600">Três sessões de força e uma de mobilidade, ajustadas ao seu tempo e aos equipamentos informados.</p>
+              <p className="font-medium">Próximo passo: plano personalizado</p>
+              <p className="text-sm text-stone-600">A Aster poderá sugerir uma programação considerando seu perfil e os treinos disponíveis.</p>
             </Card>
             <SafetyNotice>Este conteúdo é educativo e não substitui avaliação médica, fisioterapêutica ou de educação física.</SafetyNotice>
           </div>
         )}
+        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
         <div className="mt-6 flex justify-between">
           <Button variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>Voltar</Button>
-          {step < 7 ? <Button onClick={() => setStep((s) => s + 1)}>Continuar</Button> : <Button onClick={finish}>Gerar meu plano</Button>}
+          {step < 7 ? <Button onClick={() => setStep((s) => s + 1)}>Continuar</Button> : <Button disabled={saving} onClick={() => void finish()}>{saving ? "Salvando…" : "Salvar e consultar Aster"}</Button>}
         </div>
       </Card>
     </div>

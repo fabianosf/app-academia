@@ -5,6 +5,9 @@ export function clearTokens() {
   try {
     localStorage.removeItem("aster-access");
     localStorage.removeItem("aster-refresh");
+    localStorage.removeItem("aster-demo-users-v1");
+    localStorage.removeItem("aster-current-user");
+    localStorage.removeItem("aster-password-reset-v1");
   } catch {
     /* ignore */
   }
@@ -20,18 +23,35 @@ export class ApiError extends Error {
   }
 }
 
+let csrfToken: string | null = null;
+let csrfPending: Promise<string> | null = null;
+async function getCsrf(): Promise<string> {
+  if (csrfToken) return csrfToken;
+  if (!csrfPending) csrfPending = fetch(`${API_BASE}/auth/csrf/`, {
+    credentials: "include", cache: "no-store", signal: AbortSignal.timeout(10000),
+  }).then(async (res) => {
+    if (!res.ok) throw new Error("Não foi possível preparar a sessão segura.");
+    const data = await res.json();
+    csrfToken = data.csrfToken;
+    return data.csrfToken as string;
+  }).finally(() => { csrfPending = null; });
+  return csrfPending;
+}
+
+let refreshPending: Promise<boolean> | null = null;
 async function refreshAccess(): Promise<boolean> {
-  const res = await fetch(`${API_BASE}/auth/token/refresh/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({}),
-  });
-  if (!res.ok) {
-    clearTokens();
-    return false;
-  }
-  return true;
+  if (!refreshPending) refreshPending = (async () => {
+    const res = await fetch(`${API_BASE}/auth/token/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": await getCsrf() },
+      credentials: "include",
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) clearTokens();
+    return res.ok;
+  })().finally(() => { refreshPending = null; });
+  return refreshPending;
 }
 
 export async function apiFetch<T>(
@@ -44,7 +64,10 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
+  const method = (options.method ?? "GET").toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers.set("X-CSRFToken", await getCsrf());
   const res = await fetch(`${API_BASE}${path}`, {
+    signal: AbortSignal.timeout(60000),
     ...options,
     headers,
     credentials: "include",
@@ -68,7 +91,8 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    throw new ApiError(res.status, body);
+    const detail = body && typeof body === "object" && "detail" in body && typeof body.detail === "string" ? body.detail : undefined;
+    throw new ApiError(res.status, body, detail);
   }
   return body as T;
 }

@@ -36,6 +36,13 @@ class ExerciseViewSet(viewsets.ModelViewSet):
         # Aluno: published + regra de atribuição (tipo exercise).
         return qs.filter(content_visible_to_student_q(user, content_type="exercise"))
 
+    def perform_update(self, serializer):
+        user = self.request.user
+        if _role(user) == "teacher" and not user.is_superuser:
+            serializer.save(publish_status=PublishStatus.DRAFT)
+        else:
+            serializer.save()
+
     def perform_create(self, serializer):
         user = self.request.user
         status_val = PublishStatus.DRAFT
@@ -145,6 +152,8 @@ class ContentPublishView(APIView):
                 obj = ExternalLink.objects.filter(public_id=content_id).first()
         if not obj:
             return Response({"detail": "Conteúdo não encontrado."}, status=404)
+        if content_type == "workout" and action == "publish" and obj.exercises.exclude(publish_status=PublishStatus.PUBLISHED).exists():
+            return Response({"detail": "Publique os exercícios revisados antes do treino."}, status=400)
         obj.publish_status = mapping[action]
         obj.save(update_fields=["publish_status"])
         audit(
@@ -188,6 +197,18 @@ class ContentAssignView(APIView):
         student = get_user_model().objects.filter(pk=student_id, role="student").first()
         if not student:
             return Response({"detail": "Aluno inválido."}, status=400)
+        # Professores só atribuem conteúdo publicado ou próprio rascunho.
+        if getattr(request.user, "role", None) == "teacher":
+            model_map = {"exercise": Exercise, "workout": Workout}
+            from live.models import LiveClass
+            from .models import ExternalLink
+            model_map.update({"live_class": LiveClass, "link": ExternalLink})
+            visible = model_map[content_type].objects.filter(public_id=content_id).filter(
+                Q(publish_status=PublishStatus.PUBLISHED) |
+                Q(created_by=request.user, publish_status=PublishStatus.DRAFT)
+            ).exists()
+            if not visible:
+                return Response({"detail": "Conteúdo não disponível."}, status=404)
         # Professor só atribui aos seus alunos
         if getattr(request.user, "role", None) == "teacher":
             from accounts.services_org import teacher_can_access_student

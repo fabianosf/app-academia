@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    LiveChatView,
     InstructorListView,
     LiveClassDetailView,
     LiveClassListView,
@@ -9,6 +10,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("classes/<str:public_id>/chat/", LiveChatView.as_view(), name="live-chat"),
     path("instructors/", InstructorListView.as_view(), name="instructors"),
     path("classes/", LiveClassListView.as_view(), name="live-classes"),
     path("classes/<str:public_id>/", LiveClassDetailView.as_view(), name="live-class"),

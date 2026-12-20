@@ -130,10 +130,10 @@ export function ProfilePage() {
               type="checkbox"
               checked={profile.notifications.reminders}
               onChange={(e) =>
-                setProfile({
+                void setProfile({
                   ...profile,
                   notifications: { ...profile.notifications, reminders: e.target.checked },
-                })
+                }).catch(() => toast("Não foi possível salvar o perfil."))
               }
             />
           </label>
@@ -143,10 +143,10 @@ export function ProfilePage() {
               type="checkbox"
               checked={profile.notifications.live}
               onChange={(e) =>
-                setProfile({
+                void setProfile({
                   ...profile,
                   notifications: { ...profile.notifications, live: e.target.checked },
-                })
+                }).catch(() => toast("Não foi possível salvar o perfil."))
               }
             />
           </label>
@@ -156,10 +156,10 @@ export function ProfilePage() {
               type="checkbox"
               checked={profile.notifications.nina}
               onChange={(e) =>
-                setProfile({
+                void setProfile({
                   ...profile,
                   notifications: { ...profile.notifications, nina: e.target.checked },
-                })
+                }).catch(() => toast("Não foi possível salvar o perfil."))
               }
             />
           </label>
@@ -168,7 +168,7 @@ export function ProfilePage() {
             <input
               type="checkbox"
               checked={profile.cameraConsent}
-              onChange={(e) => setProfile({ ...profile, cameraConsent: e.target.checked })}
+              onChange={(e) => void setProfile({ ...profile, cameraConsent: e.target.checked }).catch(() => toast("Não foi possível salvar o perfil."))}
             />
           </label>
         </div>
@@ -211,9 +211,9 @@ export function ProfilePage() {
         )}
         <Button
           variant="secondary"
-          onClick={() => {
-            signOut();
-            navigate("/login", { replace: true });
+          onClick={async () => {
+            try { await signOut(); navigate("/login", { replace: true }); }
+            catch { toast("Não foi possível encerrar a sessão. Tente novamente."); }
           }}
         >
           Sair

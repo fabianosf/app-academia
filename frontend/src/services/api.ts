@@ -12,7 +12,7 @@ import type {
   Workout,
   WorkoutHistory,
 } from "@/types";
-import { apiFetch, clearTokens, unwrapList, type Paginated } from "./http";
+import { apiFetch, ApiError, clearTokens, unwrapList, type Paginated } from "./http";
 
 export type ApiUser = User & {
   onboarded?: boolean;
@@ -31,45 +31,6 @@ export type ProgressSummary = {
 export type LoadLogRow = { id?: number; exercise: string; last: string; note: string };
 
 export type AuthPortal = "student" | "management";
-
-const DEMO_USERS_KEY = "aster-demo-users-v1";
-const RESET_TOKENS_KEY = "aster-password-reset-v1";
-
-type DemoUserLite = {
-  id: string;
-  email: string;
-  password: string;
-};
-
-function readDemoUsers(): DemoUserLite[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(DEMO_USERS_KEY);
-    return raw ? (JSON.parse(raw) as DemoUserLite[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeDemoUsers(users: DemoUserLite[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
-}
-
-function readResetTokens(): Record<string, { token: string; email: string; userId: string; createdAt: number }> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(RESET_TOKENS_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, { token: string; email: string; userId: string; createdAt: number }>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeResetTokens(value: Record<string, { token: string; email: string; userId: string; createdAt: number }>) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(RESET_TOKENS_KEY, JSON.stringify(value));
-}
 
 export async function login(
   username: string,
@@ -103,109 +64,32 @@ export async function logout() {
   }
 }
 
+export async function register(name: string, email: string, password: string) {
+  return apiFetch("/auth/register/", {
+    method: "POST",
+    body: JSON.stringify({ name, email: email.trim().toLowerCase(), password }),
+  }, false);
+}
+
 export async function requestPasswordReset(email: string) {
-  const normalizedEmail = email.trim();
-
-  try {
-    return await apiFetch<{ detail: string; devResetUrl?: string }>(
-      "/auth/password-reset/",
-      {
-        method: "POST",
-        body: JSON.stringify({ email: normalizedEmail }),
-      },
-      false,
-    );
-  } catch {
-    const users = readDemoUsers();
-    const exists = users.some((user) => user.email.toLowerCase() === normalizedEmail.toLowerCase());
-
-    if (!exists) {
-      return {
-        detail: "Se existir uma conta com este e-mail, as instruções foram enviadas.",
-      };
-    }
-
-    const user = users.find((candidate) => candidate.email.toLowerCase() === normalizedEmail.toLowerCase());
-    if (!user) {
-      return {
-        detail: "Se existir uma conta com este e-mail, as instruções foram enviadas.",
-      };
-    }
-
-    const resetTokens = readResetTokens();
-    const token = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
-    resetTokens[user.id] = {
-      token,
-      email: user.email,
-      userId: user.id,
-      createdAt: Date.now(),
-    };
-    writeResetTokens(resetTokens);
-
-    const devResetUrl = `${window.location.origin}/redefinir-senha?uid=${encodeURIComponent(user.id)}&token=${encodeURIComponent(token)}`;
-    return {
-      detail: "Se existir uma conta com este e-mail, as instruções foram enviadas.",
-      devResetUrl,
-    };
-  }
+  return apiFetch<{ detail: string; devResetUrl?: string }>("/auth/password-reset/", {
+    method: "POST", body: JSON.stringify({ email: email.trim() }),
+  }, false);
 }
 
-export async function confirmPasswordReset(payload: {
-  uid: string;
-  token: string;
-  password: string;
-}) {
-  try {
-    return await apiFetch<{ detail: string }>(
-      "/auth/password-reset/confirm/",
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      },
-      false,
-    );
-  } catch {
-    const resetTokens = readResetTokens();
-    const saved = resetTokens[payload.uid];
-
-    if (!saved || saved.token !== payload.token) {
-      throw new Error("Link de redefinição inválido ou expirado.");
-    }
-
-    const users = readDemoUsers();
-    const index = users.findIndex((user) => user.id === payload.uid);
-    if (index === -1) {
-      throw new Error("Usuário não encontrado para redefinir a senha.");
-    }
-
-    users[index] = {
-      ...users[index],
-      password: payload.password,
-    };
-    writeDemoUsers(users);
-    delete resetTokens[payload.uid];
-    writeResetTokens(resetTokens);
-
-    return { detail: "Senha atualizada com sucesso." };
-  }
+export async function confirmPasswordReset(payload: { uid: string; token: string; password: string }) {
+  return apiFetch<{ detail: string }>("/auth/password-reset/confirm/", {
+    method: "POST", body: JSON.stringify(payload),
+  }, false);
 }
 
-/** Tenta sessão via cookie HttpOnly; não faz login automático com demo. */
 export async function tryRestoreSession() {
-  try {
-    const res = await apiFetch<{ authenticated: boolean; user?: ApiUser }>(
-      "/auth/session/",
-      {},
-      false,
-    );
-    if (!res.authenticated || !res.user) {
-      clearTokens();
-      return null;
-    }
-    return res.user;
-  } catch {
-    clearTokens();
-    return null;
+  const res = await apiFetch<{ authenticated: boolean; user?: ApiUser }>("/auth/session/", {}, false);
+  if (res.authenticated && res.user) return res.user;
+  try { return await fetchMe(); }
+  catch (err) {
+    if (err instanceof ApiError && err.status === 401) return null;
+    throw err;
   }
 }
 
@@ -240,6 +124,8 @@ export function createWorkoutApi(payload: {
   durationMin?: number;
   calories?: number;
   focus?: string;
+  equipment?: string[];
+  exerciseIds?: string[];
 }) {
   return apiFetch<Workout>("/workouts/", {
     method: "POST",
@@ -249,13 +135,13 @@ export function createWorkoutApi(payload: {
       place: payload.place ?? "Casa",
       level: payload.level ?? "Iniciante",
       duration_min: payload.durationMin ?? 30,
-      calories: payload.calories ?? 200,
-      focus: payload.focus ?? "Geral",
-      equipment: [],
+      calories: payload.calories ?? 0,
+      focus: [payload.focus ?? "Geral"],
+      equipment: payload.equipment ?? [],
       muscles: [],
-      safety: "",
+      safety: [],
       tone: "",
-      exercise_ids: [],
+      exercise_ids: payload.exerciseIds ?? [],
     }),
   });
 }
@@ -264,6 +150,10 @@ export function createLiveClassApi(payload: {
   title: string;
   category?: string;
   streamUrl?: string;
+  instructorId?: string;
+  date?: string;
+  time?: string;
+  spots?: number;
 }) {
   return apiFetch<LiveClass>("/live/classes/", {
     method: "POST",
@@ -271,6 +161,7 @@ export function createLiveClassApi(payload: {
       title: payload.title,
       category: payload.category ?? "Geral",
       streamUrl: payload.streamUrl ?? "",
+      instructorId: payload.instructorId, date: payload.date, time: payload.time, spots: payload.spots,
     }),
   });
 }
@@ -303,12 +194,19 @@ export function patchProfile(profile: Partial<UserProfile>) {
   });
 }
 
-export async function fetchWorkouts() {
-  return unwrapList(await apiFetch<Paginated<Workout> | Workout[]>("/workouts/"));
+async function collectPages<T>(path: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; page <= 200; page++) {
+    const data = await apiFetch<Paginated<T> | T[]>(path + (path.includes("?") ? "&" : "?") + "page=" + page);
+    all.push(...unwrapList(data));
+    if (Array.isArray(data) || !data.next) return all;
+  }
+  throw new Error("O catálogo excedeu o limite de carregamento; refine a consulta.");
 }
+export async function fetchWorkouts() { return collectPages<Workout>("/workouts/"); }
 
 export async function fetchExercises() {
-  return unwrapList(await apiFetch<Paginated<Exercise> | Exercise[]>("/exercises/"));
+  return collectPages<Exercise>("/exercises/");
 }
 
 export async function fetchLiveClasses() {
@@ -336,10 +234,10 @@ export async function fetchReservations() {
   return rows.map((r) => ({ classId: r.classId, reminder: r.reminder }));
 }
 
-export function toggleReservationApi(classId: string, reminder = true) {
+export function toggleReservationApi(classId: string, reserved: boolean) {
   return apiFetch<{ reserved: boolean; classId: string }>("/live/reservations/", {
     method: "POST",
-    body: JSON.stringify({ classId, reminder }),
+    body: JSON.stringify({ classId, reserved, reminder: true }),
   });
 }
 
@@ -409,6 +307,8 @@ export function createSession(payload: {
 }
 
 export type WorkoutPlanDay = {
+  date: string;
+  workoutId: string;
   day: string;
   focus: string;
   durationMin: number;
@@ -422,6 +322,9 @@ export type WorkoutPlanDay = {
 };
 
 export type WorkoutPlanResponse = {
+  source: "catalog" | "ai_catalog";
+  status: "ready" | "needs_review";
+  updatedAt?: string;
   summary: string;
   weeklySchedule: WorkoutPlanDay[];
   notes: string[];
@@ -442,6 +345,10 @@ export async function askNinaApi(message: string, context: Record<string, unknow
     method: "POST",
     body: JSON.stringify({ message, context }),
   });
+}
+
+export async function fetchPersonalPlan() {
+  return apiFetch<WorkoutPlanResponse | null>("/assistant/workout-plan/");
 }
 
 export async function generateWorkoutPlanApi(payload: {
@@ -741,3 +648,7 @@ export function publishContentApi(
     body: JSON.stringify({ contentType, contentId, action }),
   });
 }
+
+export type LiveChatMessage = { id: number; from: string; text: string; createdAt: string };
+export const fetchLiveChat = (id: string) => apiFetch<LiveChatMessage[]>(`/live/classes/${encodeURIComponent(id)}/chat/`);
+export const sendLiveChat = (id: string, text: string) => apiFetch<LiveChatMessage>(`/live/classes/${encodeURIComponent(id)}/chat/`, { method: "POST", body: JSON.stringify({ text }) });

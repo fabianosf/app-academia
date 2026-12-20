@@ -4,6 +4,11 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.db import connection, transaction
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
+from rest_framework_simplejwt.tokens import RefreshToken
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import generics, permissions, status
@@ -24,6 +29,9 @@ from .serializers import (
     UserSerializer,
 )
 
+from assistant.models import PersonalWorkoutPlan
+PLAN_FIELDS = {"goal", "level", "place", "weekly_frequency", "session_minutes", "equipment", "limitations"}
+
 User = get_user_model()
 
 
@@ -43,6 +51,7 @@ class FormaTokenObtainPairSerializer(TokenObtainPairSerializer):
         return super().validate(attrs)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class FormaTokenObtainPairView(TokenObtainPairView):
     """
     Login com cookies HttpOnly.
@@ -60,7 +69,9 @@ class FormaTokenObtainPairView(TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request, *args, **kwargs):
-        portal = (request.data.get("portal") or "").strip().lower()
+        portal = request.data.get("portal", "")
+        if portal not in ("", "student", "management"):
+            return Response({"detail": "Portal inválido."}, status=400)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -107,6 +118,7 @@ class FormaTokenObtainPairView(TokenObtainPairView):
         return response
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class CookieTokenRefreshView(TokenRefreshView):
     throttle_classes = [AuthThrottle]
     permission_classes = [permissions.AllowAny]
@@ -129,13 +141,31 @@ class CookieTokenRefreshView(TokenRefreshView):
         return response
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class LogoutView(APIView):
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
     throttle_classes = [AuthThrottle]
 
     def post(self, request):
+        raw = request.COOKIES.get(settings.JWT_REFRESH_COOKIE)
+        if raw:
+            try:
+                RefreshToken(raw).blacklist()
+            except TokenError:
+                pass
         response = Response({"detail": "ok"})
         clear_jwt_cookies(response)
+        return response
+
+
+class CsrfView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        response = Response({"csrfToken": get_token(request._request)})
+        response["Cache-Control"] = "no-store"
         return response
 
 
@@ -157,7 +187,9 @@ class SessionView(APIView):
         return Response({"authenticated": False})
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class RegisterView(generics.CreateAPIView):
+    authentication_classes = []
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
@@ -169,6 +201,7 @@ class MeView(APIView):
         UserProfile.objects.get_or_create(user=request.user)
         return Response(UserSerializer(request.user).data)
 
+    @transaction.atomic
     def patch(self, request):
         user = request.user
         me_serializer = UserMeUpdateSerializer(
@@ -184,7 +217,10 @@ class MeView(APIView):
                 profile, data=profile_data, partial=True
             )
             serializer.is_valid(raise_exception=True)
+            changed = any(getattr(profile, k) != v for k, v in serializer.validated_data.items() if k in PLAN_FIELDS)
             serializer.save()
+            if changed:
+                PersonalWorkoutPlan.objects.filter(user=user).delete()
             if request.data.get("onboarded") is True or profile_data:
                 user.onboarded = True
                 user.save(update_fields=["onboarded"])
@@ -200,20 +236,31 @@ class ProfileView(APIView):
         profile, _ = UserProfile.objects.get_or_create(user=request.user)
         serializer = UserProfileSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        changed = any(getattr(profile, k) != v for k, v in serializer.validated_data.items() if k in PLAN_FIELDS)
         serializer.save()
+        if changed:
+            PersonalWorkoutPlan.objects.filter(user=request.user).delete()
         request.user.onboarded = True
         request.user.save(update_fields=["onboarded"])
         return Response(serializer.data)
 
 
 class HealthView(APIView):
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        except Exception:
+            return Response({"status": "unavailable"}, status=503)
         return Response({"status": "ok", "service": "aster-coach-api"})
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class PasswordResetRequestView(APIView):
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
     throttle_classes = [AuthThrottle]
 
@@ -231,10 +278,7 @@ class PasswordResetRequestView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = (
-            User.objects.filter(email__iexact=email).first()
-            or User.objects.filter(username__iexact=email).first()
-        )
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
         if user and user.email:
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
@@ -248,14 +292,20 @@ class PasswordResetRequestView(APIView):
                 f"{reset_url}\n\n"
                 f"Se você não pediu isso, ignore este e-mail.\n"
             )
-            send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=True)
+            try:
+                send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+            except Exception:
+                import logging
+                logging.getLogger(__name__).warning("Password reset delivery failed")
             if settings.DEBUG:
                 payload["devResetUrl"] = reset_url
 
         return Response(payload)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class PasswordResetConfirmView(APIView):
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
     throttle_classes = [AuthThrottle]
 

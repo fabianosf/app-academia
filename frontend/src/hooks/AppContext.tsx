@@ -37,6 +37,7 @@ import {
   fetchWorkouts,
   fetchMe,
   login,
+  register,
   logout,
   patchMe,
   patchProfile,
@@ -48,38 +49,9 @@ import {
   type LoadLogRow,
   type ProgressSummary,
 } from "@/services/api";
+import { clearTokens } from "@/services/http";
 
 type ThemeMode = "light" | "dark";
-
-type LocalDemoUser = {
-  id: string;
-  name: string;
-  email: string;
-  password: string;
-  avatarInitials: string;
-  role: "student";
-  plan: "Essencial" | "Completo";
-  profile: UserProfile;
-  onboarded: boolean;
-  theme?: ThemeMode;
-};
-
-const DEMO_USERS_KEY = "aster-demo-users-v1";
-
-function readLocalDemoUsers(): LocalDemoUser[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(DEMO_USERS_KEY);
-    return raw ? (JSON.parse(raw) as LocalDemoUser[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalDemoUsers(users: LocalDemoUser[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
-}
 
 interface AppState {
   authChecking: boolean;
@@ -92,10 +64,10 @@ interface AppState {
     portal?: "student" | "management",
   ) => Promise<User>;
   signUp: (name: string, email: string, password: string) => Promise<User>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
   user: User;
   profile: UserProfile;
-  setProfile: (p: UserProfile) => void;
+  setProfile: (p: UserProfile) => Promise<void>;
   updateUserName: (name: string) => Promise<void>;
   onboarded: boolean;
   setOnboarded: (v: boolean) => void;
@@ -271,26 +243,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthChecking(true);
       setBootError(null);
       try {
+        clearTokens();
         const me = await tryRestoreSession();
         if (cancelled) return;
         if (!me) {
-          const localUser = readLocalDemoUsers().find((entry) => entry.email === window.localStorage.getItem("aster-current-user"));
-          if (localUser) {
-            setUser({
-              id: localUser.id,
-              name: localUser.name,
-              email: localUser.email,
-              avatarInitials: localUser.avatarInitials,
-              streakDays: 0,
-              plan: localUser.plan,
-              role: localUser.role,
-            });
-            setProfileState(localUser.profile);
-            setOnboarded(localUser.onboarded);
-            setAuthenticated(true);
-            setReady(true);
-            return;
-          }
           setAuthenticated(false);
           setReady(false);
           return;
@@ -302,8 +258,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.error(err);
         if (!cancelled) {
+          setAuthenticated(false);
+          setReady(false);
           setBootError(
-            "Não foi possível conectar à API. Suba o backend em http://127.0.0.1:8000 e recarregue.",
+            "Não foi possível conectar ao servidor. Tente novamente em instantes.",
           );
         }
       } finally {
@@ -323,109 +281,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ) => {
       setBootError(null);
 
-      try {
-        await login(identifier, password, portal);
-      } catch (err) {
-        const matches = readLocalDemoUsers().find(
-          (entry) =>
-            (entry.email.toLowerCase() === identifier.toLowerCase() ||
-              entry.name.toLowerCase() === identifier.toLowerCase()) &&
-            entry.password === password,
-        );
-
-        if (!matches) throw err;
-
-        const localUser: User = {
-          id: matches.id,
-          name: matches.name,
-          email: matches.email,
-          avatarInitials: matches.avatarInitials,
-          streakDays: 0,
-          plan: matches.plan,
-          role: matches.role,
-        };
-
-        setUser(localUser);
-        setProfileState(matches.profile);
-        setOnboarded(matches.onboarded);
-        if (matches.theme === "light" || matches.theme === "dark") setTheme(matches.theme);
-        window.localStorage.setItem("aster-current-user", matches.email);
-        setAuthenticated(true);
-        setReady(true);
-        return localUser;
-      }
+      await login(identifier, password, portal);
 
       const me = await fetchMe();
       applyMe(me);
       setAuthenticated(true);
       setReady(false);
-      await loadAppData();
-      setReady(true);
-      return mapUser(me);
+      try {
+        await loadAppData();
+        setReady(true);
+        return mapUser(me);
+      } catch (err) {
+        setAuthenticated(false);
+        setReady(false);
+        throw err;
+      }
     },
     [applyMe, loadAppData],
   );
 
   const signUp = useCallback(
     async (name: string, email: string, password: string) => {
-      const trimmedName = name.trim();
-      const trimmedEmail = email.trim();
-      const safePassword = password.trim();
-      if (!trimmedName || !trimmedEmail || !safePassword) {
-        throw new Error("Preencha todos os campos para criar a conta.");
-      }
-
-      const users = readLocalDemoUsers();
-      if (users.some((entry) => entry.email.toLowerCase() === trimmedEmail.toLowerCase())) {
-        throw new Error("Já existe uma conta com este e-mail.");
-      }
-
-      const avatarInitials = trimmedName
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase() ?? "")
-        .join("") || "AC";
-
-      const newUser: LocalDemoUser = {
-        id: crypto.randomUUID(),
-        name: trimmedName,
-        email: trimmedEmail,
-        password: safePassword,
-        avatarInitials,
-        role: "student",
-        plan: "Essencial",
-        profile: defaultProfile,
-        onboarded: false,
-        theme,
-      };
-
-      writeLocalDemoUsers([...users, newUser]);
-      window.localStorage.setItem("aster-current-user", trimmedEmail);
-
-      const nextUser: User = {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        avatarInitials: newUser.avatarInitials,
-        streakDays: 0,
-        plan: newUser.plan,
-        role: "student",
-      };
-
-      setUser(nextUser);
-      setProfileState(defaultProfile);
-      setOnboarded(false);
-      setAuthenticated(true);
-      setReady(true);
-
-      return nextUser;
+      await register(name.trim(), email, password);
+      return signIn(email.trim().toLowerCase(), password, "student");
     },
-    [theme],
+    [signIn],
   );
 
-  const signOut = useCallback(() => {
-    void logout();
-    window.localStorage.removeItem("aster-current-user");
+  const signOut = useCallback(async () => {
+    await logout();
     setAuthenticated(false);
     setReady(false);
     setUser(defaultUser);
@@ -441,14 +325,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAchievements([]);
     setNotifications([]);
     setLoadLog([]);
+    setWeeklyFrequency([]);
+    setMuscleProgress([]);
   }, []);
 
   const setProfile = useCallback(
-    (p: UserProfile) => {
-      setProfileState(p);
-      void patchProfile(p)
-        .then(() => toast("Perfil atualizado."))
-        .catch(() => toast("Não foi possível salvar o perfil."));
+    async (p: UserProfile) => {
+      const saved = await patchProfile(p);
+      setProfileState(saved);
+      setOnboarded(true);
+      toast("Perfil atualizado.");
     },
     [toast],
   );
@@ -478,7 +364,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       onboarded,
       setOnboarded: (v) => {
         setOnboarded(v);
-        void patchMe({ onboarded: v });
+        void patchMe({ onboarded: v }).catch(() => toast("Não foi possível atualizar o perfil."));
       },
       favorites,
       toggleFavorite: (id) => {
@@ -509,7 +395,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ? r.filter((x) => x.classId !== classId)
             : [...r, { classId, reminder: true }],
         );
-        void toggleReservationApi(classId)
+        void toggleReservationApi(classId, !had)
           .then((res) => {
             setReservations((r) => {
               const exists = r.some((x) => x.classId === classId);
@@ -518,14 +404,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return r;
             });
             toast(res.reserved ? "Aula reservada." : "Reserva cancelada.");
+            void fetchLiveClasses().then(setLiveClasses).catch(() => {});
           })
-          .catch(() => {
+          .catch((err) => {
             setReservations((r) =>
               had
                 ? [...r, { classId, reminder: true }]
                 : r.filter((x) => x.classId !== classId),
             );
-            toast("Falha ao reservar aula.");
+            toast(err instanceof Error ? err.message : "Falha ao reservar aula.");
           });
       },
       toggleReminder: (classId) => {
@@ -552,7 +439,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       setTheme: (v) => {
         setTheme(v);
-        if (authenticated) void patchMe({ theme: v });
+        if (authenticated) void patchMe({ theme: v }).catch(() => toast("Não foi possível salvar o tema."));
       },
       toast,
       workouts,
