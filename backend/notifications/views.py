@@ -6,7 +6,7 @@ from .models import Notification
 
 class NotificationListView(APIView):
     def get(self, request):
-        qs = Notification.objects.filter(user=request.user)
+        qs = Notification.objects.filter(user=request.user)[:100]
         return Response(
             [
                 {

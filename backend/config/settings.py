@@ -79,10 +79,12 @@ INSTALLED_APPS = [
     "movement",
     "notifications",
     "branding",
+    "billing",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "billing.middleware.ErrorMetricsMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -238,6 +240,7 @@ REST_FRAMEWORK = {
         "anon": "120/min",
         "user": "600/min",
         "assistant": "20/min",
+        "billing": "10/min",
     },
 }
 
@@ -307,3 +310,22 @@ VIDEO_DEMO_AVATAR_MAN = os.getenv("VIDEO_DEMO_AVATAR_MAN", "")
 VIDEO_DEMO_VOICE_NEUTRAL = os.getenv("VIDEO_DEMO_VOICE_NEUTRAL", "")
 VIDEO_DEMO_VOICE_WOMAN = os.getenv("VIDEO_DEMO_VOICE_WOMAN", "")
 VIDEO_DEMO_VOICE_MAN = os.getenv("VIDEO_DEMO_VOICE_MAN", "")
+
+# Asaas: sandbox by default; fixed hosts prevent sending secrets to arbitrary servers.
+ASAAS_ENVIRONMENT = os.getenv("ASAAS_ENVIRONMENT", "sandbox").lower()
+if ASAAS_ENVIRONMENT not in ("sandbox", "production"):
+    raise ImproperlyConfigured("ASAAS_ENVIRONMENT deve ser sandbox ou production.")
+ASAAS_BASE_URL = "https://api.asaas.com/v3" if ASAAS_ENVIRONMENT == "production" else "https://api-sandbox.asaas.com/v3"
+ASAAS_API_KEY = os.getenv("ASAAS_API_KEY", "")
+ASAAS_WEBHOOK_TOKEN = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
+BILLING_REQUIRED = os.getenv("BILLING_REQUIRED", "false").lower() == "true"
+if BILLING_REQUIRED and (not ASAAS_API_KEY or len(ASAAS_WEBHOOK_TOKEN) < 32):
+    raise ImproperlyConfigured("Configure Asaas e webhook antes de exigir assinatura.")
+if BILLING_REQUIRED and not DEBUG and ASAAS_ENVIRONMENT != "production":
+    raise ImproperlyConfigured("Não exija assinatura real usando Asaas sandbox.")
+
+LOGGING = {
+    "version": 1, "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"billing": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}

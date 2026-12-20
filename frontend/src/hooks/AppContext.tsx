@@ -31,6 +31,7 @@ import {
   fetchLiveClasses,
   fetchLoadLogs,
   fetchNotifications,
+  readAllNotifications,
   fetchProgress,
   fetchReservations,
   fetchSiteSettings,
@@ -91,6 +92,7 @@ interface AppState {
   goals: UserGoal[];
   achievements: Achievement[];
   notifications: Notification[];
+  readNotifications: () => Promise<void>;
   loadLog: LoadLogRow[];
   weeklyFrequency: ProgressSummary["weeklyFrequency"];
   muscleProgress: ProgressSummary["muscleProgress"];
@@ -129,6 +131,7 @@ function mapUser(me: ApiUser): User {
     avatarInitials: me.avatarInitials,
     streakDays: me.streakDays,
     plan: me.plan,
+    billingAccess: me.billingAccess !== false,
     isStaff: Boolean(me.isStaff),
     role: me.role ?? "student",
     isPlatformAdmin: Boolean(me.isPlatformAdmin),
@@ -175,6 +178,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sonnerToast.success(text, { duration: 2600, closeButton: true });
   }, []);
 
+  const readNotifications = useCallback(async () => {
+    await readAllNotifications();
+    setNotifications(rows=>rows.map(n=>({...n, read:true})));
+  }, []);
   const refreshTraining = useCallback(async () => {
     const [hist, g, a, loads, progress, wos, exs, classes] = await Promise.all([
       fetchHistory(),
@@ -205,7 +212,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (me.theme === "light" || me.theme === "dark") setTheme(me.theme);
   }, []);
 
-  const loadAppData = useCallback(async () => {
+  const loadAppData = useCallback(async (me: ApiUser) => {
+    if (me.billingAccess === false) {
+      setWorkouts([]); setExercises([]); setLiveClasses([]); setFavorites([]); setReservations([]);
+      const [notifs, brandSettings] = await Promise.all([fetchNotifications(), fetchSiteSettings()]);
+      setNotifications(notifs); setBrand(brandSettings.brandName); setNinaNote(brandSettings.ninaAvatarNote);
+      return;
+    }
     const [
       wos,
       exs,
@@ -253,7 +266,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         applyMe(me);
         setAuthenticated(true);
-        await loadAppData();
+        await loadAppData(me);
         if (!cancelled) setReady(true);
       } catch (err) {
         console.error(err);
@@ -273,6 +286,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [applyMe, loadAppData]);
 
+  useEffect(() => {
+    if (!authenticated || !ready) return;
+    let stopped = false;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const [list, me] = await Promise.all([fetchNotifications(), fetchMe()]);
+        if (stopped) return;
+        setNotifications(list);
+        if ((me.billingAccess !== false) !== (user.billingAccess !== false)) {
+          // Reload only after the server confirms access changed; refreshes all scoped user data.
+          window.location.reload();
+        }
+      } catch { /* A transient connection issue must not discard the session. */ }
+    };
+    const timer = window.setInterval(() => void refresh(), 60000);
+    window.addEventListener("focus", refresh);
+    return () => { stopped=true; window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [authenticated, ready, user.billingAccess]);
+
   const signIn = useCallback(
     async (
       identifier: string,
@@ -288,7 +321,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthenticated(true);
       setReady(false);
       try {
-        await loadAppData();
+        await loadAppData(me);
         setReady(true);
         return mapUser(me);
       } catch (err) {
@@ -450,6 +483,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       goals,
       achievements,
       notifications,
+      readNotifications,
       loadLog,
       weeklyFrequency,
       muscleProgress,
@@ -483,6 +517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       goals,
       achievements,
       notifications,
+      readNotifications,
       loadLog,
       weeklyFrequency,
       muscleProgress,

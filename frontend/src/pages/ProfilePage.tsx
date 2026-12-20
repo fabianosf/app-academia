@@ -44,11 +44,12 @@ export function ProfilePage() {
           <p className="font-display text-xl font-semibold">{name}</p>
           <p className="text-sm text-stone-500">{user.email}</p>
           <p className="text-sm">
-            Plano {user.plan}
+            {isStudent ? "Aluno" : "Conta de gestão"}
             {user.role ? ` · ${user.role}` : ""}
           </p>
         </div>
       </div>
+      {isStudent && <div className="rounded-2xl border border-stone-200 bg-white p-4"><p className="font-semibold">Assinatura e pagamentos</p><p className="mb-3 text-sm text-stone-500">Consulte seu plano, faturas e renovações.</p><Button asChild><Link to="/assinatura">Minha assinatura</Link></Button></div>}
       {isStudent && (
         <div className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-sm sm:grid-cols-2">
           <p>

@@ -1,3 +1,4 @@
+from billing.permissions import HasCommercialAccess
 from collections import defaultdict
 from datetime import timedelta
 
@@ -28,6 +29,7 @@ from .serializers import (
 
 
 class FavoriteListView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get(self, request):
         from accounts.services_org import workouts_accessible_qs
 
@@ -57,7 +59,7 @@ class FavoriteListView(APIView):
 
 
 class SessionListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasCommercialAccess, IsAuthenticated]
 
     def get_queryset(self):
         return WorkoutSession.objects.filter(user=self.request.user).select_related(
@@ -110,7 +112,7 @@ class AchievementListView(generics.ListAPIView):
 
 class LoadLogListCreateView(generics.ListCreateAPIView):
     serializer_class = LoadLogSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasCommercialAccess, IsAuthenticated]
 
     def get_queryset(self):
         return LoadLog.objects.filter(user=self.request.user)

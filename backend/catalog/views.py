@@ -1,3 +1,4 @@
+from billing.permissions import HasCommercialAccess
 from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.response import Response
@@ -17,7 +18,7 @@ def _role(user):
 
 class ExerciseViewSet(viewsets.ModelViewSet):
     serializer_class = ExerciseSerializer
-    permission_classes = [IsAuthenticatedReadOrTeacherDraftOrAdminWrite]
+    permission_classes = [HasCommercialAccess, IsAuthenticatedReadOrTeacherDraftOrAdminWrite]
     lookup_field = "public_id"
     search_fields = ["name", "focus"]
     filterset_fields = ["place", "focus"]
@@ -54,7 +55,7 @@ class ExerciseViewSet(viewsets.ModelViewSet):
 
 
 class WorkoutViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticatedReadOrTeacherDraftOrAdminWrite]
+    permission_classes = [HasCommercialAccess, IsAuthenticatedReadOrTeacherDraftOrAdminWrite]
     lookup_field = "public_id"
     search_fields = ["name", "description"]
     filterset_fields = ["place", "level"]

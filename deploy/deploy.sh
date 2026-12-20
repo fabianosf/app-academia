@@ -12,6 +12,6 @@ compose=(docker compose --env-file .env.production)
 "${compose[@]}" run --rm api python manage.py check --deploy --fail-level WARNING
 "${compose[@]}" run --rm api python manage.py migrate --noinput
 "${compose[@]}" run --rm api python manage.py collectstatic --noinput
-"${compose[@]}" up -d --wait api web
+"${compose[@]}" up -d --wait api web billing-worker
 "${compose[@]}" ps
 echo 'Containers saudáveis. Valide agora HTTPS e fluxos funcionais no domínio.'

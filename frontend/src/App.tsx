@@ -12,6 +12,9 @@ import { AppProvider, useApp } from "@/hooks/AppContext";
 import { AppLayout } from "@/layouts/AppLayout";
 import { homePathForUser, isPlatformAdmin, isTeacher } from "@/lib/roles";
 
+const SubscriptionPage = lazy(() => import("@/pages/SubscriptionPage").then(m => ({default:m.SubscriptionPage})));
+const AdminFinancePage = lazy(() => import("@/pages/admin/AdminFinancePage").then(m => ({default:m.AdminFinancePage})));
+
 const DashboardPage = lazy(() =>
   import("@/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
 );
@@ -108,7 +111,7 @@ function PageFallback() {
 }
 
 function ProtectedApp() {
-  const { authChecking, authenticated, ready } = useApp();
+  const { authChecking, authenticated, ready, user } = useApp();
   const location = useLocation();
 
   if (authChecking) {
@@ -136,6 +139,9 @@ function ProtectedApp() {
     );
   }
 
+  if (user.billingAccess === false && !["/assinatura", "/perfil"].includes(location.pathname)) {
+    return <Navigate to="/assinatura" replace />;
+  }
   return <Outlet />;
 }
 
@@ -273,6 +279,8 @@ export default function App() {
                   }
                 />
                 <Route path="/perfil" element={<ProfilePage />} />
+                <Route path="/assinatura" element={<RequireStudentArea><SubscriptionPage /></RequireStudentArea>} />
+                <Route path="/admin/financeiro" element={<RequireAdmin><AdminFinancePage /></RequireAdmin>} />
 
                 <Route
                   path="/professor"

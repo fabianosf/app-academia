@@ -253,6 +253,13 @@ class HealthView(APIView):
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
+            from django.core.cache import cache
+            from uuid import uuid4
+            k = "health:" + uuid4().hex
+            cache.set(k, "ok", 15)
+            if cache.get(k) != "ok":
+                raise RuntimeError("Cache indisponível")
+            cache.delete(k)
         except Exception:
             return Response({"status": "unavailable"}, status=503)
         return Response({"status": "ok", "service": "aster-coach-api"})

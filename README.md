@@ -141,3 +141,10 @@ O playbook de deploy e restauração está em deploy/README.md. Ver também `doc
 - Sessão em cookies HttpOnly; gestão de conteúdo exige `role=admin` ou professor conforme permissões da app (não confiar só em `is_staff`).
 - Sala ao vivo: chat persistido e compartilhado; transmissão só com `streamUrl` configurada. Análise por câmera é demonstrativa; imagens não são armazenadas.
 - Conteúdo educativo — não substitui avaliação profissional.
+
+### Comercialização (Asaas)
+Planos e financeiro em `/admin/financeiro`; contratos dos alunos em `/assinatura`.
+A integração usa cobrança recorrente Pix/cartão, fatura hospedada pelo Asaas,
+webhooks idempotentes, conciliação e controle opcional de acesso pago. Os valores
+dos planos são definidos pelo administrador; leia [COMERCIAL_ASAAS.md](docs/COMERCIAL_ASAAS.md)
+para configuração, homologação e operação segura.

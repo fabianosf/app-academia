@@ -274,6 +274,8 @@ export function fetchProgress() {
   return apiFetch<ProgressSummary>("/training/progress/");
 }
 
+export const readAllNotifications = () => apiFetch<{updated:number}>("/notifications/read-all/", {method:"POST"});
+
 export function fetchNotifications() {
   return apiFetch<Notification[]>("/notifications/");
 }

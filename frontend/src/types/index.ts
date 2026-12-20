@@ -16,6 +16,7 @@ export interface User {
   avatarInitials: string;
   streakDays: number;
   plan: "Essencial" | "Completo";
+  billingAccess?: boolean;
   isStaff?: boolean;
   role?: UserRole;
   isPlatformAdmin?: boolean;

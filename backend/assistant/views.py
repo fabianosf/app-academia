@@ -1,3 +1,4 @@
+from billing.permissions import HasCommercialAccess
 import uuid
 
 from rest_framework import permissions, status, serializers
@@ -16,7 +17,7 @@ from .models import ChatMessage, ChatThread, PersonalWorkoutPlan
 
 
 class WorkoutPlanView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [HasCommercialAccess, permissions.IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "assistant"
 
@@ -41,6 +42,7 @@ class WorkoutPlanView(APIView):
 
 
 class NinaChatView(APIView):
+    permission_classes = [HasCommercialAccess]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "assistant"
     def get(self, request):

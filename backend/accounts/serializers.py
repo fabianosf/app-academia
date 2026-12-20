@@ -99,6 +99,8 @@ class UserSerializer(serializers.ModelSerializer):
         data["avatarInitials"] = data.pop("avatar_initials")
         data["streakDays"] = data.pop("streak_days")
         data["subscriptionStatus"] = data.pop("subscription_status")
+        from billing.services import entitlement
+        data["billingAccess"] = entitlement(instance)
         data["isStaff"] = bool(instance.is_staff)
         data["role"] = getattr(instance, "role", "student")
         data["isPlatformAdmin"] = bool(

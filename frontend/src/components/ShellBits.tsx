@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useApp } from "@/hooks/AppContext";
 
 export function AppHeader() {
-  const { brand, theme, setTheme, user, notifications } = useApp();
+  const { brand, theme, setTheme, user, notifications, readNotifications } = useApp();
   const [open, setOpen] = useState(false);
   const isDark = theme === "dark";
   const hour = new Date().getHours();
@@ -33,7 +33,7 @@ export function AppHeader() {
           </button>
           <button className={isDark ? "relative rounded-xl border border-[#2d312f] bg-[#1a211f] p-2.5 shadow-[0_12px_20px_rgba(0,0,0,0.12)] transition-all hover:-translate-y-0.5 hover:bg-[#1f2926]" : "relative rounded-xl border border-[#eadfdb] bg-white/80 p-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:bg-white"} aria-label="Notificações" onClick={() => setOpen((v) => !v)}>
             <Bell size={18} className={isDark ? "text-[#f4efe9]" : "text-[#2d3b36]"} />
-            <span className={isDark ? "absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#d96f4f] ring-2 ring-[#1a211f]" : "absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#d96f4f] ring-2 ring-[#f7f1ed]"} />
+            {notifications.some(n=>!n.read)&&<span className={isDark ? "absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#d96f4f] ring-2 ring-[#1a211f]" : "absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-[#d96f4f] ring-2 ring-[#f7f1ed]"} />}
           </button>
           <Link to="/perfil" className="grid h-10 w-10 place-items-center rounded-xl bg-[linear-gradient(135deg,#1d2a26_0%,#32463d_100%)] text-sm font-semibold text-white shadow-[0_10px_22px_rgba(29,42,38,0.24)] transition-transform hover:-translate-y-0.5" aria-label="Perfil">{user.avatarInitials}</Link>
         </div>
@@ -41,7 +41,9 @@ export function AppHeader() {
       {open && (
         <div className={isDark ? "absolute right-4 top-16 w-80 max-w-[calc(100vw-2rem)] rounded-[1.25rem] border border-[#2d312f] bg-[rgba(22,26,24,0.96)] p-3 shadow-[0_22px_40px_rgba(12,14,13,0.28)] backdrop-blur-xl" : "absolute right-4 top-16 w-80 max-w-[calc(100vw-2rem)] rounded-[1.25rem] border border-[#eadfdb] bg-white/90 p-3 shadow-[0_18px_38px_rgba(22,24,22,0.12)] backdrop-blur-xl"}>
           <p className={isDark ? "mb-2 text-sm font-semibold text-[#f4efe9]" : "mb-2 text-sm font-semibold text-[#1f2c27]"}>Notificações</p>
-          <ul className="space-y-2">
+          <div className="mb-2 flex justify-end"><button type="button" className="text-xs underline" onClick={()=>void readNotifications().catch(()=>{})}>Marcar como lidas</button></div>
+          <ul className="max-h-[55vh] space-y-2 overflow-auto">
+            {notifications.length===0&&<li className="p-2 text-sm">Nenhuma notificação.</li>}
             {notifications.map((n) => (
               <li key={n.id} className={isDark ? "rounded-2xl border border-[#2d312f] bg-[#1b211e] p-3 text-sm" : "rounded-2xl bg-[#f8f5f2] p-3 text-sm"}>
                 <p className={isDark ? "font-medium text-[#f2e8e1]" : "font-medium text-[#23332d]"}>{n.title}</p>

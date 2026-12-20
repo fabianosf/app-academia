@@ -1,3 +1,4 @@
+from billing.permissions import HasCommercialAccess
 from django.db.models import Q
 from django.db import transaction
 from rest_framework import serializers
@@ -35,10 +36,11 @@ class InstructorListView(APIView):
 
 
 class LiveClassListView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get_permissions(self):
         if self.request.method == "POST":
             return [IsAuthenticated(), IsTeacherOrAdmin()]
-        return [IsAuthenticated()]
+        return [IsAuthenticated(), HasCommercialAccess()]
 
     def get(self, request):
         qs = visible_classes(request.user)
@@ -65,6 +67,7 @@ class LiveClassListView(APIView):
 
 
 class LiveClassDetailView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get(self, request, public_id):
         obj = visible_classes(request.user).filter(public_id=public_id).first()
         if not obj:
@@ -73,6 +76,7 @@ class LiveClassDetailView(APIView):
 
 
 class ReservationListView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get(self, request):
         qs = ClassReservation.objects.filter(user=request.user, live_class__in=visible_classes(request.user)).select_related(
             "live_class"
@@ -109,6 +113,7 @@ class ReservationListView(APIView):
 
 
 class ReservationReminderView(APIView):
+    permission_classes = [HasCommercialAccess]
     def patch(self, request, class_id):
         reservation = ClassReservation.objects.filter(
             user=request.user, live_class__public_id=class_id
@@ -124,6 +129,7 @@ class ReservationReminderView(APIView):
 
 
 class LiveChatView(APIView):
+    permission_classes = [HasCommercialAccess]
     def _class(self, request, public_id):
         return visible_classes(request.user).filter(public_id=public_id, publish_status=PublishStatus.PUBLISHED).first()
 
