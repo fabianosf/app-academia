@@ -12,7 +12,7 @@ import type {
   Workout,
   WorkoutHistory,
 } from "@/types";
-import { apiFetch, ApiError, clearTokens, unwrapList, type Paginated } from "./http";
+import { apiFetch, ApiError, clearTokens, refreshAccess, unwrapList, type Paginated } from "./http";
 
 export type ApiUser = User & {
   onboarded?: boolean;
@@ -84,13 +84,10 @@ export async function confirmPasswordReset(payload: { uid: string; token: string
 }
 
 export async function tryRestoreSession() {
-  const res = await apiFetch<{ authenticated: boolean; user?: ApiUser }>("/auth/session/", {}, false);
+  const res = await apiFetch<{ authenticated: boolean; user?: ApiUser; canRefresh?: boolean }>("/auth/session/", {}, false);
   if (res.authenticated && res.user) return res.user;
-  try { return await fetchMe(); }
-  catch (err) {
-    if (err instanceof ApiError && err.status === 401) return null;
-    throw err;
-  }
+  if (res.canRefresh && await refreshAccess()) return fetchMe();
+  return null;
 }
 
 export function createExerciseApi(payload: {

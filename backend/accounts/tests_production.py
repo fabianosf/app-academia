@@ -21,13 +21,20 @@ class ProductionRegressionTests(TestCase):
         instructor = Instructor.objects.create(public_id="instr-test", name="Instrutor", specialty="Geral")
         cls.live = LiveClass.objects.create(public_id="live-test", title="Aula", category="Geral", date_label="Hoje", time_label="18:00", duration_min=25, instructor=instructor, level="Iniciante", spots=1, status="live")
 
+    @override_settings(CSRF_TRUSTED_ORIGINS=["https://localhost:5173"])
     def test_cookie_csrf_and_refresh_revocation(self):
         client = APIClient(enforce_csrf_checks=True)
         login_url = "/api/auth/token/"
         credentials = {"username": "student", "password": "Secure-test-123!"}
         self.assertEqual(client.post(login_url, credentials, format="json").status_code, 403)
         csrf = client.get("/api/auth/csrf/").data["csrfToken"]
-        res = client.post(login_url, credentials, format="json", HTTP_X_CSRFTOKEN=csrf)
+        res = client.post(
+            login_url,
+            credentials,
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf,
+            HTTP_ORIGIN="https://localhost:5173",
+        )
         self.assertEqual(res.status_code, 200)
         refresh = res.cookies["aster_refresh"].value
         self.assertEqual(client.patch("/api/me/", {"name": "changed"}, format="json").status_code, 403)

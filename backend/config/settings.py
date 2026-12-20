@@ -197,11 +197,20 @@ CORS_ALLOW_CREDENTIALS = True
 
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
+_default_csrf_origins = list(CORS_ALLOWED_ORIGINS)
+if DEBUG:
+    _default_csrf_origins.extend(
+        f"https://{origin.removeprefix('http://')}"
+        for origin in CORS_ALLOWED_ORIGINS
+        if origin.startswith("http://")
+    )
+_default_csrf_origins = list(dict.fromkeys(_default_csrf_origins))
+
 CSRF_TRUSTED_ORIGINS = [
     o.strip()
     for o in os.getenv(
         "CSRF_TRUSTED_ORIGINS",
-        ",".join(CORS_ALLOWED_ORIGINS) if CORS_ALLOWED_ORIGINS else FRONTEND_URL,
+        ",".join(_default_csrf_origins) if _default_csrf_origins else FRONTEND_URL,
     ).split(",")
     if o.strip()
 ]

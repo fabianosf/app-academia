@@ -184,7 +184,10 @@ class SessionView(APIView):
                     "user": UserSerializer(request.user).data,
                 }
             )
-        return Response({"authenticated": False})
+        return Response({
+            "authenticated": False,
+            "canRefresh": bool(request.COOKIES.get(settings.JWT_REFRESH_COOKIE)),
+        })
 
 
 @method_decorator(csrf_protect, name="dispatch")

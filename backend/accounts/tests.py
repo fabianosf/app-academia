@@ -91,6 +91,22 @@ class CookieAuthTests(TestCase):
         res = self.client.get("/api/auth/session/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertFalse(res.data["authenticated"])
+        self.assertFalse(res.data["canRefresh"])
+
+    def test_session_reports_refresh_cookie_when_access_invalid(self):
+        login = self.client.post(
+            "/api/auth/token/",
+            {"username": "cookieuser", "password": "SenhaSegura1!"},
+            format="json",
+        )
+        self.client.cookies = login.cookies
+        self.client.cookies["aster_access"] = "expired"
+        res = self.client.get("/api/auth/session/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.data["authenticated"])
+        self.assertTrue(res.data["canRefresh"])
+        self.assertEqual(self.client.post("/api/auth/token/refresh/", {}, format="json").status_code, status.HTTP_200_OK)
+        self.assertTrue(self.client.get("/api/auth/session/").data["authenticated"])
 
     def test_session_endpoint_returns_user_when_logged_in(self):
         login = self.client.post(

@@ -39,7 +39,7 @@ async function getCsrf(): Promise<string> {
 }
 
 let refreshPending: Promise<boolean> | null = null;
-async function refreshAccess(): Promise<boolean> {
+export async function refreshAccess(): Promise<boolean> {
   if (!refreshPending) refreshPending = (async () => {
     const res = await fetch(`${API_BASE}/auth/token/refresh/`, {
       method: "POST",
