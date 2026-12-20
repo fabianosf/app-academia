@@ -8,8 +8,8 @@ import { useApp } from "@/hooks/AppContext";
 
 export function WorkoutDetailPage() {
   const { id } = useParams();
-  const { workouts, favorites, toggleFavorite, toast, exerciseById } = useApp();
-  const workout = workouts.find((w) => w.id === id) ?? workouts[0];
+  const { workouts, favorites, toggleFavorite, exerciseById } = useApp();
+  const workout = workouts.find((w) => w.id === id);
   const [tip, setTip] = useState<string | null>(null);
   if (!workout) return <p className="text-sm text-stone-500">Treino não encontrado.</p>;
   return (
@@ -38,7 +38,7 @@ export function WorkoutDetailPage() {
         </ul>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link to={`/treino/${workout.id}/executar`}><Button>Começar treino</Button></Link>
-          <Button variant="secondary" onClick={() => toast("Treino adicionado à agenda de hoje.")}>Adicionar à agenda</Button>
+          <Link to="/nina"><Button variant="secondary">Ver agenda personalizada</Button></Link>
         </div>
         <div className="mt-4"><SafetyNotice>Conteúdo educativo. Não substitui educador físico ou avaliação de saúde. Pare se sentir dor, tontura ou desconforto.</SafetyNotice></div>
       </div>

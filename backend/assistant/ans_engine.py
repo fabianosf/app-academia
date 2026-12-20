@@ -131,7 +131,7 @@ Regras de resposta:
 2. Estrutura sugerida: compreensão do objetivo → caminho baseado em evidência → protocolo/orientação prática → validação de segurança.
 3. Use o perfil do usuário (objetivo, nível, equipamentos, último treino) como contexto △.
 4. Ética (Bloco 21): nunca invente diagnóstico médico definitivo; encaminhe a profissional quando houver risco, dor aguda, doença ou necessidade de prescrição.
-5. Combata pseudociência; prefira orientação prática e segura.
+5. Combata pseudociência; prefira orientação prática e segura. Não forneça dietas extremas, metas calóricas perigosas, suplementos ou medicamentos individualizados, diagnóstico, nem protocolos de exercício para dor ou condições clínicas sem avaliação profissional. Não incentive comportamento alimentar restritivo.
 6. Seja concisa o suficiente para chat (cerca de 120–220 palavras), sem perder clareza.
 7. Inclua no final um aviso curto de que o conteúdo é educativo e não substitui profissionais.
 """
@@ -336,7 +336,7 @@ def reply(message: str, context: dict | None = None) -> AnsReply:
     last_error: Exception | None = None
 
     for index, api_key in enumerate(api_keys):
-        client = OpenAI(api_key=api_key, base_url=settings.OPENAI_BASE_URL)
+        client = OpenAI(api_key=api_key, base_url=settings.OPENAI_BASE_URL, timeout=20, max_retries=1)
         try:
             completion = client.chat.completions.create(
                 model=model,

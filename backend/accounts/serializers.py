@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+from django.db import IntegrityError, transaction
 
 from .models import UserProfile
 
@@ -9,6 +10,10 @@ User = get_user_model()
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    weekly_frequency = serializers.IntegerField(min_value=1, max_value=7, required=False)
+    session_minutes = serializers.IntegerField(min_value=5, max_value=180, required=False)
+    equipment = serializers.ListField(child=serializers.CharField(max_length=100), max_length=30, required=False)
+    limitations = serializers.CharField(max_length=2000, allow_blank=True, required=False)
     notifications = serializers.SerializerMethodField()
 
     class Meta:
@@ -44,11 +49,11 @@ class UserProfileSerializer(serializers.ModelSerializer):
         notifications = self.initial_data.get("notifications")
         if isinstance(notifications, dict):
             if "reminders" in notifications:
-                instance.notify_reminders = bool(notifications["reminders"])
+                instance.notify_reminders = serializers.BooleanField().run_validation(notifications["reminders"])
             if "live" in notifications:
-                instance.notify_live = bool(notifications["live"])
+                instance.notify_live = serializers.BooleanField().run_validation(notifications["live"])
             if "nina" in notifications:
-                instance.notify_nina = bool(notifications["nina"])
+                instance.notify_nina = serializers.BooleanField().run_validation(notifications["nina"])
         return super().update(instance, validated_data)
 
     def to_representation(self, instance):
@@ -94,6 +99,8 @@ class UserSerializer(serializers.ModelSerializer):
         data["avatarInitials"] = data.pop("avatar_initials")
         data["streakDays"] = data.pop("streak_days")
         data["subscriptionStatus"] = data.pop("subscription_status")
+        from billing.services import entitlement
+        data["billingAccess"] = entitlement(instance)
         data["isStaff"] = bool(instance.is_staff)
         data["role"] = getattr(instance, "role", "student")
         data["isPlatformAdmin"] = bool(
@@ -128,11 +135,19 @@ class UserMeUpdateSerializer(serializers.ModelSerializer):
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=256)
+    email = serializers.EmailField(required=True, allow_blank=False)
+    username = serializers.CharField(required=False, max_length=150)
 
     class Meta:
         model = User
         fields = ["username", "email", "password", "name"]
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("Este e-mail já está em uso.")
+        return value
 
     def validate_password(self, value):
         try:
@@ -143,11 +158,17 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         password = validated_data.pop("password")
+        import uuid
+        validated_data.setdefault("username", f"user_{uuid.uuid4().hex}")
         user = User(**validated_data)
         user.role = User.Role.STUDENT
         user.is_staff = False
         user.is_superuser = False
         user.set_password(password)
-        user.save()
-        UserProfile.objects.get_or_create(user=user)
+        try:
+            with transaction.atomic():
+                user.save()
+                UserProfile.objects.get_or_create(user=user)
+        except IntegrityError as exc:
+            raise serializers.ValidationError({"email": "Conta já cadastrada."}) from exc
         return user

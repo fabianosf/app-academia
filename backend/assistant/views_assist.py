@@ -1,3 +1,4 @@
+from billing.permissions import HasCommercialAccess
 import uuid
 
 from rest_framework import status
@@ -35,6 +36,7 @@ class AssistantThrottle(ScopedRateThrottle):
 
 
 class ExerciseAssistCreateView(APIView):
+    permission_classes = [HasCommercialAccess]
     throttle_classes = [AssistantThrottle]
 
     def post(self, request):
@@ -64,6 +66,7 @@ class ExerciseAssistCreateView(APIView):
 
 
 class ExerciseAssistDetailView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get(self, request, public_id):
         req = ExerciseAssistRequest.objects.filter(
             public_id=public_id, user=request.user
@@ -74,6 +77,7 @@ class ExerciseAssistDetailView(APIView):
 
 
 class ExerciseAssistClarifyView(APIView):
+    permission_classes = [HasCommercialAccess]
     throttle_classes = [AssistantThrottle]
 
     def post(self, request, public_id):
@@ -95,6 +99,7 @@ class ExerciseAssistClarifyView(APIView):
 
 
 class ApprovedDemoListView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get(self, request):
         status_filter = (request.query_params.get("status") or "approved").strip().lower()
         # Utilizadores normais só veem aprovadas; admin da plataforma pode pedir review/draft/rejected.
@@ -115,6 +120,7 @@ class ApprovedDemoListView(APIView):
 
 
 class DemoGenerateView(APIView):
+    permission_classes = [HasCommercialAccess]
     throttle_classes = [AssistantThrottle]
 
     def post(self, request):
@@ -146,6 +152,7 @@ class DemoGenerateView(APIView):
 
 
 class DemoJobDetailView(APIView):
+    permission_classes = [HasCommercialAccess]
     def get(self, request, public_id):
         job = (
             DemoGenerationJob.objects.filter(public_id=public_id, request__user=request.user)
@@ -159,6 +166,7 @@ class DemoJobDetailView(APIView):
 
 
 class AssistFeedbackCreateView(APIView):
+    permission_classes = [HasCommercialAccess]
     throttle_classes = [AssistantThrottle]
 
     def post(self, request):
@@ -206,6 +214,7 @@ class DemoReviewView(APIView):
 
 class DemoLocalMediaView(APIView):
     """Serve MP4 gerado pelo provider local (via /api → proxy HTTPS do Vite)."""
+    permission_classes = [HasCommercialAccess]
 
     def get(self, request, filename: str):
         from pathlib import Path
@@ -222,6 +231,10 @@ class DemoLocalMediaView(APIView):
             path = Path(settings.BASE_DIR) / "media" / "demo_samples" / "sample.mp4"
         else:
             return Response({"detail": "Ficheiro inválido."}, status=404)
+        if not IsPlatformAdmin().has_permission(request, self):
+            demos = ExerciseDemo.objects.filter(media_url__endswith="/" + name)
+            if not demos.filter(status=ExerciseDemo.Status.APPROVED).exists() and not DemoGenerationJob.objects.filter(demo__in=demos, request__user=request.user).exists():
+                return Response({"detail": "Ficheiro não encontrado."}, status=404)
         if not path.is_file():
             return Response({"detail": "Não encontrado."}, status=404)
         return FileResponse(path.open("rb"), content_type="video/mp4", filename=name)

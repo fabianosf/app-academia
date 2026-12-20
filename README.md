@@ -20,8 +20,8 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python manage.py migrate
-cp .env.example .env   # defina OPENAI_API_KEY para o Aster
+cp .env.example .env
+python manage.py migrate # configure a chave em .env antes de executar   # defina OPENAI_API_KEY para o Aster
 python manage.py seed_demo   # só com DJANGO_DEBUG=true; cria aluno demo (não admin)
 python manage.py promote_admin aluno   # opcional: promove a role=admin + is_staff
 python manage.py runserver 8000
@@ -79,7 +79,7 @@ A sessão usa cookies **HttpOnly** (`aster_access` / `aster_refresh`). O fronten
 | Movimento | `POST /api/movement/analyze/` |
 | Notificações | `/api/notifications/` |
 | Branding | `/api/branding/settings/` |
-| Admin | `http://127.0.0.1:8000/admin/` |
+| Admin | `http://127.0.0.1:8000/django-admin/` |
 
 ## Frontend
 
@@ -116,7 +116,9 @@ cd frontend && npm run lint   # se existir
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-## Produção (checklist — não automatizado neste repositório)
+## Produção
+
+Veja [deploy/README.md](deploy/README.md) para Docker Compose, PostgreSQL, Redis, HTTPS, SMTP, backups e homologação.
 
 O default de desenvolvimento **não** é pronto para produção:
 
@@ -128,14 +130,21 @@ O default de desenvolvimento **não** é pronto para produção:
 | Debug | `DJANGO_DEBUG=true` | `false` + `DJANGO_ALLOWED_HOSTS` |
 | CORS/CSRF | localhost | Origens HTTPS reais |
 | Estáticos/mídia | `runserver` / Vite | `collectstatic` + storage/CDN |
-| Deploy/backup | não documentado no repo | procedimento operacional externo |
+| Deploy/backup | local | scripts em deploy/ |
 
-Não há playbook de deploy nem restauração neste repositório. Ver também `docs/PAPEIS_E_ADMIN.md` e `docs/INTEGRACOES_ASSISTENTE.md`.
+O playbook de deploy e restauração está em deploy/README.md. Ver também `docs/PAPEIS_E_ADMIN.md` e `docs/INTEGRACOES_ASSISTENTE.md`.
 
 ## Observações
 
 - SQLite em desenvolvimento (`backend/db.sqlite3`).
 - CORS liberado para `http://localhost:5173` (e HTTPS do Vite com `@vitejs/plugin-basic-ssl` quando ativo).
 - Sessão em cookies HttpOnly; gestão de conteúdo exige `role=admin` ou professor conforme permissões da app (não confiar só em `is_staff`).
-- Sala ao vivo: chat **local no browser**; transmissão só com `streamUrl` configurada. Análise por câmera é demonstrativa; imagens não são armazenadas.
+- Sala ao vivo: chat persistido e compartilhado; transmissão só com `streamUrl` configurada. Análise por câmera é demonstrativa; imagens não são armazenadas.
 - Conteúdo educativo — não substitui avaliação profissional.
+
+### Comercialização (Asaas)
+Planos e financeiro em `/admin/financeiro`; contratos dos alunos em `/assinatura`.
+A integração usa cobrança recorrente Pix/cartão, fatura hospedada pelo Asaas,
+webhooks idempotentes, conciliação e controle opcional de acesso pago. Os valores
+dos planos são definidos pelo administrador; leia [COMERCIAL_ASAAS.md](docs/COMERCIAL_ASAAS.md)
+para configuração, homologação e operação segura.

@@ -235,3 +235,10 @@ class AssistFeedback(models.Model):
 
     def __str__(self):
         return f"Feedback({self.public_id})"
+
+
+class PersonalWorkoutPlan(models.Model):
+    """Private schedule of approved catalog content, owned by the student."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="personal_workout_plan")
+    payload = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)

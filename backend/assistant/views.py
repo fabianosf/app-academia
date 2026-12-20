@@ -1,61 +1,53 @@
+from billing.permissions import HasCommercialAccess
 import uuid
 
-from rest_framework import permissions, status
+from rest_framework import permissions, status, serializers
+from rest_framework.throttling import ScopedRateThrottle
+from accounts.models import UserProfile
+from .plan_service import build_catalog_plan
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .ans_engine import (
     AnsConfigError,
     AnsLlmError,
-    generate_workout_plan,
     reply as ans_reply,
 )
-from .models import ChatMessage, ChatThread
+from .models import ChatMessage, ChatThread, PersonalWorkoutPlan
 
 
 class WorkoutPlanView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [HasCommercialAccess, permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "assistant"
+
+    def get(self, request):
+        plan = PersonalWorkoutPlan.objects.filter(user=request.user).first()
+        if not plan:
+            return Response(None)
+        # Never surface schedules whose referenced content is no longer accessible.
+        from accounts.services_org import workouts_accessible_qs
+        ids = set(workouts_accessible_qs(request.user).values_list("public_id", flat=True))
+        payload = dict(plan.payload)
+        payload["weeklySchedule"] = [d for d in payload.get("weeklySchedule", []) if d.get("workoutId") in ids]
+        return Response({**payload, "updatedAt": plan.updated_at.isoformat()})
 
     def post(self, request):
-        message = (request.data.get("message") or "").strip()
-        profile = {
-            "goal": request.data.get("goal") or "Condicionamento físico",
-            "level": request.data.get("level") or "Intermediário",
-            "place": request.data.get("place") or "Ambos",
-            "weeklyFrequency": request.data.get("weeklyFrequency") or 4,
-            "sessionMinutes": request.data.get("sessionMinutes") or 45,
-            "equipment": request.data.get("equipment") or [],
-            "limitations": request.data.get("limitations") or "",
-        }
-        if not message:
-            message = (
-                f"Quero {profile['goal']}. Quero um treino personalizado para {profile['level']} "
-                f"em {profile['place']} com {profile['weeklyFrequency']} treinos por semana."
-            )
-        try:
-            plan = generate_workout_plan(message, profile)
-        except AnsConfigError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        except AnsLlmError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
-
-        return Response(
-            {
-                "summary": plan.get("summary") or "Plano personalizado para o seu objetivo.",
-                "weeklySchedule": plan.get("weeklySchedule") or [],
-                "notes": plan.get("notes") or [],
-                "safetyNotes": plan.get("safetyNotes") or [],
-                "model": plan.get("model"),
-                "knowledgeHash": plan.get("knowledgeHash"),
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        if request.user.role != "student":
+            return Response({"detail": "A agenda é destinada ao aluno."}, status=403)
+        profile, _ = UserProfile.objects.get_or_create(user=request.user)
+        plan = build_catalog_plan(request.user, profile)
+        record, _ = PersonalWorkoutPlan.objects.update_or_create(user=request.user, defaults={"payload": plan})
+        return Response({**plan, "updatedAt": record.updated_at.isoformat()}, status=status.HTTP_201_CREATED)
 
 
 class NinaChatView(APIView):
+    permission_classes = [HasCommercialAccess]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "assistant"
     def get(self, request):
         thread, _ = ChatThread.objects.get_or_create(user=request.user)
-        messages = thread.messages.all()
+        messages = list(thread.messages.order_by("-id")[:100])[::-1]
         return Response(
             [
                 {
@@ -69,10 +61,12 @@ class NinaChatView(APIView):
         )
 
     def post(self, request):
-        message = (request.data.get("message") or "").strip()
+        message = serializers.CharField(max_length=4000).run_validation(request.data.get("message"))
         if not message:
             return Response({"detail": "message é obrigatório."}, status=400)
         context = request.data.get("context") or {}
+        if not isinstance(context, dict) or len(str(context)) > 6000:
+            return Response({"detail": "Contexto inválido."}, status=400)
         thread, _ = ChatThread.objects.get_or_create(user=request.user)
 
         user_msg = ChatMessage.objects.create(

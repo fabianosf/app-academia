@@ -20,6 +20,7 @@ class LiveClassSerializer(serializers.ModelSerializer):
     instructor = InstructorSerializer(read_only=True)
     streamUrl = serializers.URLField(source="stream_url", required=False, allow_blank=True)
     streamConfigured = serializers.SerializerMethodField()
+    participants = serializers.SerializerMethodField()
 
     class Meta:
         model = LiveClass
@@ -41,6 +42,9 @@ class LiveClassSerializer(serializers.ModelSerializer):
             "streamConfigured",
             "publish_status",
         ]
+
+    def get_participants(self, obj):
+        return obj.reservations.count() if hasattr(obj, "reservations") else obj.classreservation_set.count()
 
     def get_streamConfigured(self, obj):
         return bool((obj.stream_url or "").strip())
@@ -68,6 +72,11 @@ class LiveClassWriteSerializer(serializers.Serializer):
     instructorId = serializers.CharField(required=False, allow_blank=True)
     streamUrl = serializers.URLField(required=False, allow_blank=True, default="")
 
+    def validate_streamUrl(self, value):
+        if value and not value.startswith("https://"):
+            raise serializers.ValidationError("Use uma URL HTTPS.")
+        return value
+
     def create(self, validated_data):
         import uuid
 
@@ -79,11 +88,7 @@ class LiveClassWriteSerializer(serializers.Serializer):
         if not instructor:
             instructor = Instructor.objects.order_by("id").first()
         if not instructor:
-            instructor = Instructor.objects.create(
-                public_id=f"i{uuid.uuid4().hex[:8]}",
-                name="Instrutor Forma",
-                specialty="Treino geral",
-            )
+            raise serializers.ValidationError({"instructorId": "Cadastre e selecione um instrutor."})
         return LiveClass.objects.create(
             public_id=f"c{uuid.uuid4().hex[:10]}",
             title=validated_data["title"],

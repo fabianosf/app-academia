@@ -36,6 +36,8 @@ jobs:
           pip install -r requirements.txt
       - name: Django system check
         run: python manage.py check
+      - name: Check migrations
+        run: python manage.py makemigrations --check --dry-run
       - name: Run tests
         run: python manage.py test --verbosity=1
 
@@ -56,7 +58,6 @@ jobs:
         run: npm ci
       - name: Audit dependencies
         run: npm audit --audit-level=high
-        continue-on-error: true
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Production build

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.functions import Lower
 
 
 class User(AbstractUser):
@@ -34,6 +35,9 @@ class User(AbstractUser):
     )
     onboarded = models.BooleanField(default=False)
     theme = models.CharField(max_length=10, default="light")
+
+    class Meta(AbstractUser.Meta):
+        constraints = [models.UniqueConstraint(Lower("email"), condition=~models.Q(email=""), name="accounts_user_unique_email_ci")]
 
     def save(self, *args, **kwargs):
         if not self.name and (self.first_name or self.last_name):

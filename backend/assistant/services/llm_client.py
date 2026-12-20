@@ -20,7 +20,7 @@ def get_client() -> OpenAI:
         raise LlmConfigError(
             "Configure OPENAI_API_KEY no backend (.env) para usar o assistente."
         )
-    return OpenAI(api_key=api_key, base_url=settings.OPENAI_BASE_URL)
+    return OpenAI(api_key=api_key, base_url=settings.OPENAI_BASE_URL, timeout=20, max_retries=1)
 
 
 def chat_json(system: str, user: str, *, max_tokens: int = 900) -> str:

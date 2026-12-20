@@ -1,3 +1,4 @@
+from billing.permissions import HasCommercialAccess
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
@@ -12,13 +13,14 @@ DISCLAIMER = (
 
 
 class MovementAnalyzeView(APIView):
+    permission_classes = [HasCommercialAccess]
     def post(self, request):
         if "consentAccepted" not in request.data:
             return Response(
                 {"detail": "Consentimento explícito é obrigatório."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        consent = bool(request.data.get("consentAccepted"))
+        consent = request.data.get("consentAccepted") is True
         if not consent:
             return Response(
                 {"detail": "Aceite o consentimento para usar a análise."},
@@ -100,6 +102,7 @@ class MovementAnalyzeView(APIView):
 
 
 class MovementEndView(APIView):
+    permission_classes = [HasCommercialAccess]
     def post(self, request, session_id):
         session = MovementSession.objects.filter(
             id=session_id, user=request.user

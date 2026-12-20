@@ -1,4 +1,7 @@
 from rest_framework import serializers
+from django.db import transaction
+from django.db.models import Q
+from .models import PublishStatus
 
 from .models import Exercise, Workout, WorkoutExercise
 
@@ -66,6 +69,9 @@ class WorkoutSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["publishStatus"] = data.pop("publish_status", instance.publish_status)
+        for name in ("focus", "equipment", "muscles", "safety"):
+            if isinstance(data.get(name), str):
+                data[name] = [data[name]] if data[name].strip() else []
         return data
 
     def get_exerciseIds(self, obj):
@@ -79,6 +85,10 @@ class WorkoutSerializer(serializers.ModelSerializer):
 class WorkoutWriteSerializer(serializers.ModelSerializer):
     public_id = serializers.CharField(required=False)
     duration_min = serializers.IntegerField(required=False)
+    focus = serializers.ListField(child=serializers.CharField(max_length=100), required=False, max_length=20)
+    equipment = serializers.ListField(child=serializers.CharField(max_length=100), required=False, max_length=30)
+    muscles = serializers.ListField(child=serializers.CharField(max_length=100), required=False, max_length=20)
+    safety = serializers.ListField(child=serializers.CharField(max_length=500), required=False, max_length=20)
     exercise_ids = serializers.ListField(
         child=serializers.CharField(), write_only=True, required=False
     )
@@ -107,6 +117,9 @@ class WorkoutWriteSerializer(serializers.ModelSerializer):
             payload["duration_min"] = payload.pop("durationMin")
         if "exerciseIds" in payload and "exercise_ids" not in payload:
             payload["exercise_ids"] = payload.pop("exerciseIds")
+        for name in ("focus", "equipment", "muscles", "safety"):
+            if isinstance(payload.get(name), str):
+                payload[name] = [payload[name]] if payload[name].strip() else []
         return super().to_internal_value(payload)
 
     def validate(self, attrs):
@@ -119,9 +132,20 @@ class WorkoutWriteSerializer(serializers.ModelSerializer):
         if self.instance is None and not attrs.get("level"):
             attrs["level"] = Workout.Level.INICIANTE
         if self.instance is None and not attrs.get("focus"):
-            attrs["focus"] = "Geral"
+            attrs["focus"] = ["Geral"]
+        exercise_ids = attrs.get("exercise_ids")
+        if exercise_ids is not None:
+            if len(set(exercise_ids)) != len(exercise_ids):
+                raise serializers.ValidationError({"exercise_ids": "Não repita exercícios."})
+            qs = Exercise.objects.filter(public_id__in=exercise_ids)
+            user = getattr(self.context.get("request"), "user", None)
+            if user and user.role == "teacher" and not user.is_superuser:
+                qs = qs.filter(Q(publish_status=PublishStatus.PUBLISHED) | Q(created_by=user, publish_status=PublishStatus.DRAFT))
+            if qs.count() != len(exercise_ids):
+                raise serializers.ValidationError({"exercise_ids": "Exercício indisponível."})
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         import uuid
 
@@ -132,6 +156,7 @@ class WorkoutWriteSerializer(serializers.ModelSerializer):
         self._set_exercises(workout, exercise_ids)
         return workout
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         exercise_ids = validated_data.pop("exercise_ids", None)
         for k, v in validated_data.items():

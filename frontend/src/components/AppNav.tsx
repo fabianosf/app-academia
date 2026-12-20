@@ -9,6 +9,7 @@ import {
   TrendingUp,
   UserRound,
   Users,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/hooks/AppContext";
@@ -45,8 +46,8 @@ function adminItems(): NavItem[] {
   return [
     { to: "/admin", label: "Admin", icon: Shield, end: true },
     { to: "/admin/utilizadores", label: "Utilizadores", icon: Users },
+    { to: "/admin/financeiro", label: "Financeiro", icon: Wallet },
     { to: "/admin/atribuicoes", label: "Atribuições", icon: ClipboardList },
-    { to: "/professor", label: "Painel prof.", icon: House },
     { to: "/treinos", label: "Catálogo", icon: Activity },
     { to: "/perfil", label: "Perfil", icon: UserRound },
   ];
@@ -56,6 +57,7 @@ function useNavItems(): NavItem[] {
   const { user } = useApp();
   if (isPlatformAdmin(user)) return adminItems();
   if (isTeacher(user)) return teacherItems();
+  if (user.billingAccess === false) return [{to:"/assinatura",label:"Assinatura",icon:Wallet},{to:"/perfil",label:"Perfil",icon:UserRound}];
   return studentItems();
 }
 

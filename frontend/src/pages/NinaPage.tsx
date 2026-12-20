@@ -1,5 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+import { fetchPersonalPlan } from "@/services/api";
+import { Link } from "react-router-dom";
 import { askNina, generateWorkoutPlan } from "@/services/aiAssistantService";
 import type { AiChatMessage } from "@/types";
 import { Button, Input } from "@/components/ui/primitives";
@@ -71,6 +73,7 @@ export function NinaPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [generatedPlan, setGeneratedPlan] = useState<WorkoutPlanResponse | null>(null);
+  useEffect(() => { void fetchPersonalPlan().then(setGeneratedPlan).catch(() => {}); }, []);
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(true);
   const [speaking, setSpeaking] = useState(false);
@@ -135,7 +138,7 @@ export function NinaPage() {
 
   const generateWorkout = useCallback(
     async (value?: string) => {
-      const prompt = (value ?? text).trim() || "Quero emagrecer e ficar forte";
+      const prompt = (value ?? text).trim() || "Quero organizar meus treinos";
       setLoading(true);
       setError("");
       try {
@@ -155,7 +158,7 @@ export function NinaPage() {
           {
             id: crypto.randomUUID(),
             role: "assistant",
-            content: `${plan.summary}\n\nA IA também preparou um plano semanal com foco em ${plan.weeklySchedule[0]?.focus ?? profile.goal}.`,
+            content: plan.summary,
             createdAt: new Date().toISOString(),
           },
         ]);
@@ -459,9 +462,10 @@ export function NinaPage() {
             {generatedPlan && (
               <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-emerald-900">
-                  Treino personalizado gerado
+                  {generatedPlan.status === "ready" ? "Agenda personalizada salva" : "Avaliação necessária"}
                 </p>
                 <p className="mt-2 text-sm text-emerald-900">{generatedPlan.summary}</p>
+                <p className="text-xs text-stone-600">{generatedPlan.source === "ai_catalog" ? "Seleção assistida por IA" : "Seleção do catálogo publicado"}</p>
                 <div className="mt-3 space-y-3">
                   {generatedPlan.weeklySchedule.map((day) => (
                     <div key={`${day.day}-${day.focus}`} className="rounded-xl bg-white p-3">
@@ -470,6 +474,7 @@ export function NinaPage() {
                         <span className="text-xs text-stone-500">{day.durationMin} min</span>
                       </div>
                       <p className="mt-1 text-xs text-emerald-800">{day.focus}</p>
+                      <Link className="text-sm underline" to={`/treinos/${day.workoutId}`}>Abrir treino</Link>
                       <ul className="mt-2 space-y-1 text-xs text-stone-700">
                         {day.exercises.map((exercise) => (
                           <li key={`${day.day}-${exercise.name}`}>

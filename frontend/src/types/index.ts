@@ -16,6 +16,7 @@ export interface User {
   avatarInitials: string;
   streakDays: number;
   plan: "Essencial" | "Completo";
+  billingAccess?: boolean;
   isStaff?: boolean;
   role?: UserRole;
   isPlatformAdmin?: boolean;
@@ -41,6 +42,7 @@ export interface Exercise {
   reps: string;
   restSeconds: number;
   suggestedLoad?: string;
+  publishStatus?: "draft" | "published" | "archived";
   tip: string;
   focus: string;
   place: Place;
@@ -102,6 +104,7 @@ export interface LiveClass {
   tone: string;
   streamUrl?: string;
   streamConfigured?: boolean;
+  publishStatus?: "draft" | "published" | "archived";
 }
 
 export interface ClassReservation {

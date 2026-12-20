@@ -8,6 +8,7 @@ import {
   createWorkoutApi,
   fetchDemos,
   patchSiteSettings,
+  publishContentApi,
   reviewDemoApi,
   type ExerciseDemoDto,
 } from "@/services/api";
@@ -22,7 +23,7 @@ export function AdminPage() {
     toast,
     workouts,
     exercises,
-    liveClasses,
+    liveClasses, instructors,
     refreshTraining,
     user,
   } = useApp();
@@ -30,6 +31,24 @@ export function AdminPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [location, setLocation] = useState("Casa");
+  const [level, setLevel] = useState("Iniciante");
+  const [duration, setDuration] = useState(30);
+  const [equipment, setEquipment] = useState("");
+  const [streamUrl, setStreamUrl] = useState("");
+  const [instructorId, setInstructorId] = useState("");
+  const [classDate, setClassDate] = useState("");
+  const [classTime, setClassTime] = useState("19:00");
+  const [spots, setSpots] = useState(40);
+  const [sets, setSets] = useState(3);
+  const [reps, setReps] = useState("");
+  const [rest, setRest] = useState(45);
+  const [focus, setFocus] = useState("Geral");
+  const publish = async (type: string, id: string, action: "publish" | "unpublish" | "archive") => {
+    try { await publishContentApi(type, id, action); await refreshTraining(); toast("Conteúdo atualizado."); }
+    catch (err) { toast(err instanceof Error ? err.message : "Não foi possível atualizar conteúdo."); }
+  };
   const [reviewQueue, setReviewQueue] = useState<ExerciseDemoDto[]>([]);
   const [reviewLoading, setReviewLoading] = useState(false);
 
@@ -64,21 +83,22 @@ export function AdminPage() {
     setSaving(true);
     try {
       if (open === "treino") {
-        await createWorkoutApi({ name: title.trim(), description: description.trim() });
+        await createWorkoutApi({ name: title.trim(), description: description.trim(), place: location, level, durationMin: duration, focus, equipment: equipment.split(",").map(v=>v.trim()).filter(Boolean), exerciseIds: selected });
       } else if (open === "exercicio") {
         await createExerciseApi({
           name: title.trim(),
-          tip: description.trim(),
+          tip: description.trim(), sets, reps, restSeconds: rest, place: location, focus,
         });
       } else {
         await createLiveClassApi({
           title: title.trim(),
-          category: description.trim() || "Geral",
+          category: description.trim() || "Geral", streamUrl, instructorId, date: classDate, time: classTime, spots,
         });
       }
       await refreshTraining();
       setTitle("");
       setDescription("");
+      setSelected([]); setEquipment(""); setStreamUrl(""); setReps("");
       setOpen(null);
       toast("Registro salvo na API.");
     } catch (err) {
@@ -220,15 +240,6 @@ export function AdminPage() {
           Nome da marca
           <Input className="mt-1" value={brand} onChange={(e) => setBrand(e.target.value)} />
         </label>
-        <label className="text-sm">
-          Logo (arquivo local, não enviado)
-          <Input
-            className="mt-1"
-            type="file"
-            accept="image/*"
-            onChange={() => toast("Logo selecionada para pré-visualização futura.")}
-          />
-        </label>
         <label className="text-sm md:col-span-2">
           Avatar da Aster
           <Input className="mt-1" value={ninaNote} onChange={(e) => setNinaNote(e.target.value)} />
@@ -262,8 +273,29 @@ export function AdminPage() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
+          {open !== "aula" && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <label className="text-sm">Local<select className="block w-full rounded-lg border p-2" value={location} onChange={e=>setLocation(e.target.value)}><option>Casa</option><option>Academia</option></select></label>
+            <label className="text-sm">Foco<Input value={focus} onChange={e=>setFocus(e.target.value)} /></label>
+            {open === "treino" ? <>
+              <label className="text-sm">Nível<select className="block w-full rounded-lg border p-2" value={level} onChange={e=>setLevel(e.target.value)}><option>Iniciante</option><option>Intermediário</option><option>Avançado</option></select></label>
+              <label className="text-sm">Duração (min)<Input type="number" min={5} max={180} value={duration} onChange={e=>setDuration(Number(e.target.value))}/></label>
+              <label className="text-sm sm:col-span-2">Equipamentos separados por vírgula<Input value={equipment} onChange={e=>setEquipment(e.target.value)} /></label>
+              <fieldset className="sm:col-span-2 max-h-48 overflow-y-auto border rounded-xl p-2"><legend className="text-sm">Exercícios (ordem de seleção)</legend>{exercises.map(e=><label key={e.id} className="flex gap-2 text-sm p-1"><input type="checkbox" checked={selected.includes(e.id)} onChange={x=>setSelected(old=>x.target.checked?[...old,e.id]:old.filter(id=>id!==e.id))} />{e.name}</label>)}</fieldset>
+            </> : <>
+              <label className="text-sm">Séries<Input type="number" min={1} value={sets} onChange={e=>setSets(Number(e.target.value))}/></label>
+              <label className="text-sm">Repetições<Input value={reps} onChange={e=>setReps(e.target.value)} /></label>
+              <label className="text-sm">Descanso (seg)<Input type="number" min={0} value={rest} onChange={e=>setRest(Number(e.target.value))}/></label>
+            </>}
+          </div>}
+          {open === "aula" && <div className="grid gap-2 mt-3 sm:grid-cols-2">
+            <label className="text-sm">Instrutor<select value={instructorId} onChange={e=>setInstructorId(e.target.value)} className="block w-full rounded-lg border p-2"><option value="">Selecione</option>{instructors.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+            <label className="text-sm">Data<Input type="date" value={classDate} onChange={e=>setClassDate(e.target.value)}/></label>
+            <label className="text-sm">Horário<Input type="time" value={classTime} onChange={e=>setClassTime(e.target.value)}/></label>
+            <label className="text-sm">Vagas<Input type="number" min={1} max={500} value={spots} onChange={e=>setSpots(Number(e.target.value))}/></label>
+            <label className="sm:col-span-2 text-sm">URL HTTPS da transmissão<Input type="url" value={streamUrl} onChange={e=>setStreamUrl(e.target.value)} /></label>
+          </div>}
           <div className="mt-2 flex gap-2">
-            <Button onClick={() => void save()} disabled={saving || !title.trim()}>
+            <Button onClick={() => void save()} disabled={saving || !title.trim() || (open === "treino" && !selected.length) || (open === "exercicio" && !reps.trim()) || (open === "aula" && (!instructorId || !classDate))}>
               {saving ? "Salvando…" : "Salvar na API"}
             </Button>
             <Button variant="ghost" onClick={() => setOpen(null)}>
@@ -273,16 +305,14 @@ export function AdminPage() {
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-3">
-        <List title="Treinos" items={workouts.map((w) => w.name)} />
-        <List title="Exercícios" items={exercises.map((e) => e.name)} />
-        <List title="Aulas" items={liveClasses.map((c) => c.title)} />
+        {([{type:"workout",title:"Treinos", items:workouts.map(x=>({id:x.id,name:x.name,status:x.publishStatus}))},{type:"exercise",title:"Exercícios",items:exercises.map(x=>({id:x.id,name:x.name,status:x.publishStatus}))},{type:"live_class",title:"Aulas",items:liveClasses.map(x=>({id:x.id,name:x.title,status:x.publishStatus}))}]).map(group=><section key={group.type} className="rounded-2xl border border-stone-200 bg-white p-4"><h2 className="font-semibold">{group.title}</h2>{group.items.length===0?<p className="text-sm text-stone-500">Sem registros</p>:group.items.map(item=><div key={item.id} className="border-t mt-2 pt-2 text-sm"><p>{item.name} · {item.status || "Publicado"}</p><div className="flex gap-1 flex-wrap"><button className="underline text-xs" onClick={()=>void publish(group.type,item.id,item.status==="published"?"unpublish":"publish")}>{item.status==="published"?"Despublicar":"Publicar"}</button><button className="underline text-xs" onClick={()=>void publish(group.type,item.id,"archive")}>Arquivar</button></div></div>)}</section>)}
       </div>
       <section className="rounded-2xl border border-dashed border-stone-300 p-4">
         <h2 className="font-display font-semibold">Integrações</h2>
         <ul className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
           <li className="rounded-xl bg-white p-3">Pagamentos · pendente</li>
           <li className="rounded-xl bg-white p-3">
-            Streaming ao vivo partilhado · pendente (sala usa streamUrl por aula; chat é local)
+            Streaming depende da URL do provedor por aula; chat compartilhado disponível.
           </li>
           <li className="rounded-xl bg-emerald-50 p-3 text-emerald-900">
             Análise de movimento (MediaPipe no browser) · ativo em /analise-movimento
@@ -290,7 +320,7 @@ export function AdminPage() {
           <li className="rounded-xl bg-emerald-50 p-3 text-emerald-900">
             Auth JWT (cookies) · ativo
           </li>
-          <li className="rounded-xl bg-emerald-50 p-3 text-emerald-900">Aster / demos · ativo</li>
+          <li className="rounded-xl bg-emerald-50 p-3 text-emerald-900">Aster / demos · dependem de provedor configurado</li>
           <li className="rounded-xl bg-amber-50 p-3 text-amber-950">
             Pesquisa web / vídeo avatar · ver docs/INTEGRACOES_ASSISTENTE.md
           </li>

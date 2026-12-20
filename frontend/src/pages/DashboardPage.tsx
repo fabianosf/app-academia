@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { fetchPersonalPlan, type WorkoutPlanResponse } from "@/services/api";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -28,7 +30,12 @@ export function DashboardPage() {
     weeklyFrequency,
   } = useApp();
 
-  const today = workouts[0];
+  const [personalPlan, setPersonalPlan] = useState<WorkoutPlanResponse | null>(null);
+  useEffect(() => { void fetchPersonalPlan().then(setPersonalPlan).catch(() => setPersonalPlan(null)); }, []);
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+  const day = personalPlan?.weeklySchedule.find(d => d.date === date);
+  const today = day ? workouts.find(w => w.id === day.workoutId) : undefined;
   const next = liveClasses.find((c) => c.status === "upcoming") ?? liveClasses[0];
   const teacher = next ? instructors.find((i) => i.id === next.instructorId) : undefined;
   const isDark = theme === "dark";
@@ -65,7 +72,7 @@ export function DashboardPage() {
                 {hasWorkout ? "Seu plano de hoje" : "Seu próximo passo"}
               </div>
 
-              {hasWorkout ? (
+              {today ? (
                 <>
                   <h1
                     className={
