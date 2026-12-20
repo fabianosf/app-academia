@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import NinaChatView
+from .views import NinaChatView, WorkoutPlanView
 from .views_assist import (
     ApprovedDemoListView,
     AssistFeedbackCreateView,
@@ -15,6 +15,7 @@ from .views_assist import (
 
 urlpatterns = [
     path("nina/chat/", NinaChatView.as_view(), name="nina-chat"),
+    path("workout-plan/", WorkoutPlanView.as_view(), name="workout-plan"),
     path(
         "exercise-assist/",
         ExerciseAssistCreateView.as_view(),

@@ -1,11 +1,55 @@
 import uuid
 
-from rest_framework import status
+from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .ans_engine import AnsConfigError, AnsLlmError, reply as ans_reply
+from .ans_engine import (
+    AnsConfigError,
+    AnsLlmError,
+    generate_workout_plan,
+    reply as ans_reply,
+)
 from .models import ChatMessage, ChatThread
+
+
+class WorkoutPlanView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        message = (request.data.get("message") or "").strip()
+        profile = {
+            "goal": request.data.get("goal") or "Condicionamento físico",
+            "level": request.data.get("level") or "Intermediário",
+            "place": request.data.get("place") or "Ambos",
+            "weeklyFrequency": request.data.get("weeklyFrequency") or 4,
+            "sessionMinutes": request.data.get("sessionMinutes") or 45,
+            "equipment": request.data.get("equipment") or [],
+            "limitations": request.data.get("limitations") or "",
+        }
+        if not message:
+            message = (
+                f"Quero {profile['goal']}. Quero um treino personalizado para {profile['level']} "
+                f"em {profile['place']} com {profile['weeklyFrequency']} treinos por semana."
+            )
+        try:
+            plan = generate_workout_plan(message, profile)
+        except AnsConfigError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except AnsLlmError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+        return Response(
+            {
+                "summary": plan.get("summary") or "Plano personalizado para o seu objetivo.",
+                "weeklySchedule": plan.get("weeklySchedule") or [],
+                "notes": plan.get("notes") or [],
+                "safetyNotes": plan.get("safetyNotes") or [],
+                "model": plan.get("model"),
+                "knowledgeHash": plan.get("knowledgeHash"),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class NinaChatView(APIView):

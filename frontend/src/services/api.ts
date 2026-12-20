@@ -408,6 +408,28 @@ export function createSession(payload: {
   });
 }
 
+export type WorkoutPlanDay = {
+  day: string;
+  focus: string;
+  durationMin: number;
+  exercises: Array<{
+    name: string;
+    sets: number;
+    reps: string;
+    restSeconds: number;
+    focus?: string;
+  }>;
+};
+
+export type WorkoutPlanResponse = {
+  summary: string;
+  weeklySchedule: WorkoutPlanDay[];
+  notes: string[];
+  safetyNotes: string[];
+  knowledgeHash?: string;
+  model?: string;
+};
+
 export type NinaChatResponse = {
   message: AiChatMessage;
   userMessage?: AiChatMessage;
@@ -419,6 +441,22 @@ export async function askNinaApi(message: string, context: Record<string, unknow
   return apiFetch<NinaChatResponse>("/assistant/nina/chat/", {
     method: "POST",
     body: JSON.stringify({ message, context }),
+  });
+}
+
+export async function generateWorkoutPlanApi(payload: {
+  message?: string;
+  goal: string;
+  level: string;
+  place: string;
+  weeklyFrequency: number;
+  sessionMinutes: number;
+  equipment: string[];
+  limitations?: string;
+}) {
+  return apiFetch<WorkoutPlanResponse>("/assistant/workout-plan/", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

@@ -1,7 +1,8 @@
 import { ArrowRight, BrainCircuit, Check, Dumbbell, PlayCircle, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card } from "@/components/ui/primitives";
+import { Badge, Card } from "@/components/ui/primitives";
+import { GlassBadge, GlassButton, GlassCard } from "@/components/liquid-glass";
 
 const metrics = [
   { label: "treinos adaptados", value: "7/7" },
@@ -41,7 +42,7 @@ const steps = [
 
 export function LandingPage() {
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_10%_0%,rgba(19,120,130,0.12),transparent_18%),radial-gradient(circle_at_90%_10%,rgba(185,146,106,0.12),transparent_20%),linear-gradient(180deg,#f8f5f1_0%,#f2eee9_100%)] text-slate-900">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_8%_4%,rgba(29,183,184,0.42),transparent_26%),radial-gradient(circle_at_92%_12%,rgba(255,138,76,0.34),transparent_26%),radial-gradient(circle_at_70%_60%,rgba(120,119,255,0.2),transparent_30%),linear-gradient(180deg,#f8f5f1_0%,#f2eee9_100%)] text-slate-900">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 lg:px-8">
         <div className="flex items-center gap-3">
           <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[linear-gradient(135deg,#0b1a1d_0%,#184a5d_35%,#3bb7b2_100%)] text-sm font-bold text-white shadow-[0_20px_36px_rgba(11,26,29,0.22)]">
@@ -60,16 +61,12 @@ export function LandingPage() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link to="/login">
-            <Button variant="secondary" className="rounded-xl border-slate-200 bg-white/80 text-slate-700 shadow-sm hover:bg-white">
-              Entrar
-            </Button>
-          </Link>
-          <Link to="/signup">
-            <Button className="rounded-xl shadow-[0_18px_36px_rgba(18,71,80,0.22)]">
-              Começar agora
-            </Button>
-          </Link>
+          <GlassButton asChild>
+            <Link to="/login">Entrar</Link>
+          </GlassButton>
+          <GlassButton asChild material="tinted" className="bg-teal-700 text-white">
+            <Link to="/signup">Começar agora</Link>
+          </GlassButton>
         </div>
       </header>
 
@@ -80,9 +77,7 @@ export function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: "easeOut" }}
           >
-            <Badge tone="neutral" className="border border-[#dfe9ee] bg-white/80 text-slate-700 shadow-sm">
-              IA de treino & acompanhamento
-            </Badge>
+            <GlassBadge className="bg-teal-700 text-white">IA</GlassBadge>
 
             <h1 className="mt-6 max-w-xl font-display text-5xl leading-[0.95] tracking-[-0.06em] text-slate-950 md:text-6xl">
               Treinar com clareza, disciplina e sofisticação.
@@ -93,18 +88,18 @@ export function LandingPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to="/signup">
-                <Button className="rounded-xl px-5 py-3 text-sm shadow-[0_18px_32px_rgba(13,99,104,0.25)]">
+              <GlassButton asChild size="lg" material="tinted" className="bg-teal-700 text-white">
+                <Link to="/signup">
                   Começar agora
-                  <ArrowRight size={16} />
-                </Button>
-              </Link>
-              <a href="#como-funciona">
-                <Button variant="secondary" className="rounded-xl border-slate-200 bg-white/80 px-5 py-3 text-sm text-slate-700 shadow-sm">
-                  <PlayCircle size={16} />
+                  <ArrowRight />
+                </Link>
+              </GlassButton>
+              <GlassButton asChild size="lg">
+                <a href="#como-funciona">
+                  <PlayCircle />
                   Ver como funciona
-                </Button>
-              </a>
+                </a>
+              </GlassButton>
             </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-4 text-sm text-slate-500">
@@ -123,7 +118,7 @@ export function LandingPage() {
             transition={{ duration: 0.45, ease: "easeOut", delay: 0.08 }}
             className="relative"
           >
-            <Card className="relative overflow-hidden border border-slate-200 bg-[linear-gradient(180deg,rgba(255,255,255,0.92)_0%,rgba(239,247,247,0.98)_100%)] p-5 shadow-[0_34px_68px_rgba(12,33,40,0.12)]">
+            <GlassCard className="w-full p-5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Resumo do dia</p>
@@ -160,7 +155,7 @@ export function LandingPage() {
                   <p className="mt-2 text-sm text-cyan-50">Ajustado ao seu ritmo para melhorar consistência e reduzir esforço desnecessário.</p>
                 </div>
               </div>
-            </Card>
+            </GlassCard>
           </motion.div>
         </section>
 
@@ -226,7 +221,7 @@ export function LandingPage() {
         </section>
 
         <section id="diferenciais" className="mt-24">
-          <Card className="border border-slate-200 bg-[linear-gradient(135deg,rgba(7,20,24,0.96)_0%,rgba(12,59,68,0.96)_45%,rgba(23,168,170,0.92)_100%)] p-8 text-white shadow-[0_32px_64px_rgba(7,20,24,0.2)] md:p-10">
+          <Card className="border border-slate-200 bg-[linear-gradient(135deg,rgba(7,20,24,0.96)_0%,rgba(12,59,68,0.96)_45%,rgba(23,168,170,0.92)_100%)]! p-8 text-white! shadow-[0_32px_64px_rgba(7,20,24,0.2)] md:p-10">
             <div className="grid gap-8 md:grid-cols-[1fr_0.9fr] md:items-center">
               <div>
                 <Badge tone="neutral" className="border border-white/10 bg-white/10 text-cyan-100">
@@ -265,16 +260,12 @@ export function LandingPage() {
               Uma rotina mais inteligente para você treinar melhor, com foco e consistência.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Link to="/signup">
-                <Button className="rounded-xl px-5 py-3 text-sm shadow-[0_18px_32px_rgba(13,99,104,0.22)]">
-                  Começar agora
-                </Button>
-              </Link>
-              <Link to="/login">
-                <Button variant="secondary" className="rounded-xl border-slate-200 bg-white px-5 py-3 text-sm text-slate-700 shadow-sm">
-                  Entrar na plataforma
-                </Button>
-              </Link>
+              <GlassButton asChild size="lg" material="tinted" className="bg-teal-700 text-white">
+                <Link to="/signup">Começar agora</Link>
+              </GlassButton>
+              <GlassButton asChild size="lg">
+                <Link to="/login">Entrar na plataforma</Link>
+              </GlassButton>
             </div>
           </Card>
         </section>

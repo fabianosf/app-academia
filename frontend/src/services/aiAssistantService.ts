@@ -1,5 +1,5 @@
 import type { AiChatMessage } from "@/types";
-import { askNinaApi } from "@/services/api";
+import { askNinaApi, generateWorkoutPlanApi, type WorkoutPlanResponse } from "@/services/api";
 
 export interface AssistantRequest {
   message: string;
@@ -19,4 +19,17 @@ export async function askNina(req: AssistantRequest): Promise<AssistantResponse>
     knowledgeHash: data.knowledgeHash,
     model: data.model,
   };
+}
+
+export async function generateWorkoutPlan(req: {
+  message?: string;
+  goal: string;
+  level: string;
+  place: string;
+  weeklyFrequency: number;
+  sessionMinutes: number;
+  equipment: string[];
+  limitations?: string;
+}): Promise<WorkoutPlanResponse> {
+  return generateWorkoutPlanApi(req);
 }

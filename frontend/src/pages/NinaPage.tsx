@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Volume2, VolumeX } from "lucide-react";
-import { askNina } from "@/services/aiAssistantService";
+import { askNina, generateWorkoutPlan } from "@/services/aiAssistantService";
 import type { AiChatMessage } from "@/types";
 import { Button, Input } from "@/components/ui/primitives";
 import { PageHeader, SafetyNotice } from "@/components/ShellBits";
@@ -12,6 +12,7 @@ import {
   fetchDemoJob,
   sendAssistFeedback,
   type ExerciseAssistDto,
+  type WorkoutPlanResponse,
 } from "@/services/api";
 import {
   createSpeechRecognition,
@@ -28,7 +29,8 @@ import {
 
 const chatSuggestions = [
   "Monte um treino para hoje",
-  "Como faço agachamento?",
+  "Quero emagrecer e ficar forte",
+  "Quero ganhar glúteos e pernas",
   "Adapte meu treino para casa",
   "Tenho apenas 20 minutos",
 ];
@@ -68,6 +70,7 @@ export function NinaPage() {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [generatedPlan, setGeneratedPlan] = useState<WorkoutPlanResponse | null>(null);
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(true);
   const [speaking, setSpeaking] = useState(false);
@@ -128,6 +131,42 @@ export function NinaPage() {
       speakText(content, { onEnd: () => setSpeaking(false) });
     },
     [speakReplies, ttsSupported],
+  );
+
+  const generateWorkout = useCallback(
+    async (value?: string) => {
+      const prompt = (value ?? text).trim() || "Quero emagrecer e ficar forte";
+      setLoading(true);
+      setError("");
+      try {
+        const plan = await generateWorkoutPlan({
+          message: prompt,
+          goal: profile.goal,
+          level: profile.level,
+          place: profile.place,
+          weeklyFrequency: profile.weeklyFrequency,
+          sessionMinutes: profile.sessionMinutes,
+          equipment: profile.equipment,
+          limitations: profile.limitations,
+        });
+        setGeneratedPlan(plan);
+        setMessages((m) => [
+          ...m,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: `${plan.summary}\n\nA IA também preparou um plano semanal com foco em ${plan.weeklySchedule[0]?.focus ?? profile.goal}.`,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        if (plan.summary) speakReply(plan.summary);
+      } catch (err) {
+        setError(apiErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [profile, speakReply, text],
   );
 
   const sendChat = useCallback(
@@ -400,6 +439,13 @@ export function NinaPage() {
               {error && <p className="text-sm text-rose-700">{error}</p>}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="rounded-full bg-[#1d2a26] px-3 py-1 text-xs font-semibold text-white"
+                onClick={() => void generateWorkout(`Quero ${profile.goal.toLowerCase()} e ficar forte com ${profile.weeklyFrequency} treinos por semana.`)}
+              >
+                Gerar treino personalizado
+              </button>
               {chatSuggestions.map((s) => (
                 <button
                   key={s}
@@ -410,6 +456,42 @@ export function NinaPage() {
                 </button>
               ))}
             </div>
+            {generatedPlan && (
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-900">
+                  Treino personalizado gerado
+                </p>
+                <p className="mt-2 text-sm text-emerald-900">{generatedPlan.summary}</p>
+                <div className="mt-3 space-y-3">
+                  {generatedPlan.weeklySchedule.map((day) => (
+                    <div key={`${day.day}-${day.focus}`} className="rounded-xl bg-white p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-stone-900">{day.day}</p>
+                        <span className="text-xs text-stone-500">{day.durationMin} min</span>
+                      </div>
+                      <p className="mt-1 text-xs text-emerald-800">{day.focus}</p>
+                      <ul className="mt-2 space-y-1 text-xs text-stone-700">
+                        {day.exercises.map((exercise) => (
+                          <li key={`${day.day}-${exercise.name}`}>
+                            • {exercise.name} — {exercise.sets} séries × {exercise.reps} ({exercise.restSeconds}s)
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+                {generatedPlan.notes.length > 0 && (
+                  <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-stone-700">
+                    {generatedPlan.notes.map((n) => <li key={n}>{n}</li>)}
+                  </ul>
+                )}
+                {generatedPlan.safetyNotes.length > 0 && (
+                  <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-amber-900">
+                    {generatedPlan.safetyNotes.map((n) => <li key={n}>{n}</li>)}
+                  </ul>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>

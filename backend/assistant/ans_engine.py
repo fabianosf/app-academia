@@ -157,6 +157,164 @@ def build_user_prompt(message: str, context: dict | None) -> str:
     )
 
 
+def build_workout_plan_prompt(message: str, context: dict | None = None) -> str:
+    ctx = context or {}
+    goal = ctx.get("goal") or "não informado"
+    level = ctx.get("level") or "não informado"
+    place = ctx.get("place") or "Ambos"
+    weekly_frequency = ctx.get("weeklyFrequency") or 4
+    session_minutes = ctx.get("sessionMinutes") or 45
+    equipment = ctx.get("equipment") or []
+    limitations = ctx.get("limitations") or ""
+    if isinstance(equipment, list):
+        eq = ", ".join(str(x) for x in equipment) if equipment else "sem equipamento"
+    else:
+        eq = str(equipment)
+    user_message = (message or "Quero um treino personalizado").strip()
+    return (
+        "Crie um plano de treino personalizado para o aluno em português do Brasil. "
+        "Responda EXCLUSIVAMENTE em JSON válido. "
+        "Sem markdown, sem texto fora do JSON.\n\n"
+        f"Objetivo principal: {goal}\n"
+        f"Nível: {level}\n"
+        f"Local: {place}\n"
+        f"Frequência semanal: {weekly_frequency} dias\n"
+        f"Duração por sessão: {session_minutes} minutos\n"
+        f"Equipamentos: {eq}\n"
+        f"Limitações/alertas: {limitations or 'nenhuma'}\n"
+        f"Pedido do aluno: {user_message}\n\n"
+        "Retorne este formato:\n"
+        "{\n"
+        '  "summary": "texto curto e claro",\n'
+        '  "weeklySchedule": [{\n'
+        '    "day": "Segunda",\n'
+        '    "focus": "Força superior",\n'
+        '    "durationMin": 45,\n'
+        '    "exercises": [{\n'
+        '      "name": "Supino inclinado",\n'
+        '      "sets": 3,\n'
+        '      "reps": "8-10",\n'
+        '      "restSeconds": 60,\n'
+        '      "focus": "peito e tríceps"\n'
+        '    }]\n'
+        '  }],\n'
+        '  "notes": ["...","..."],\n'
+        '  "safetyNotes": ["..."]\n'
+        "}\n"
+        "As semanas devem ter 3 a 5 treinos, com exercícios realistas e coerentes com o objetivo."
+    )
+
+
+def _extract_json_payload(text: str) -> dict | None:
+    candidate = text.strip()
+    if not candidate:
+        return None
+    if candidate.startswith("```"):
+        match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", candidate, re.DOTALL | re.IGNORECASE)
+        if match:
+            candidate = match.group(1)
+    if not candidate.startswith("{"):
+        start = candidate.find("{")
+        end = candidate.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            candidate = candidate[start : end + 1]
+    try:
+        payload = __import__("json").loads(candidate)
+        if isinstance(payload, dict):
+            return payload
+    except Exception:
+        return None
+    return None
+
+
+def build_fallback_workout_plan(context: dict | None = None) -> dict:
+    ctx = context or {}
+    goal = str(ctx.get("goal") or "Condicionamento físico").lower()
+    place = str(ctx.get("place") or "Ambos")
+    level = str(ctx.get("level") or "Intermediário")
+    minutes = int(ctx.get("sessionMinutes") or 45)
+    weekly = int(ctx.get("weeklyFrequency") or 4)
+    equipment = ctx.get("equipment") or []
+    equipment_csv = ", ".join(str(x) for x in equipment) if isinstance(equipment, list) and equipment else "sem equipamento pesado"
+
+    if "emagrecer" in goal or "condicionamento" in goal:
+        focuses = ["Força total", "Cardio + cintura", "Pernas e glúteos", "Braços + tronco"]
+        summary = "Plano de emagrecimento e força com treino funcional, progressão de volume e foco em queimar energia sem perder massa muscular."
+    elif "força" in goal or "músculo" in goal or "massa" in goal:
+        focuses = ["Força superior", "Pernas e glúteos", "Braços e ombros", "Costas e tronco"]
+        summary = "Plano de hipertrofia e força com ênfase em ganho de massa e melhora da potência."
+    else:
+        focuses = ["Força geral", "Pernas e glúteos", "Upper body", "Core e mobilidade"]
+        summary = "Plano equilibrado para melhorar energia, força e condicionamento geral."
+
+    schedule = []
+    days = ["Segunda", "Quarta", "Sexta", "Sábado"][: max(3, min(weekly, 4))]
+    for idx, day in enumerate(days):
+        focus = focuses[idx % len(focuses)]
+        schedule.append(
+            {
+                "day": day,
+                "focus": focus,
+                "durationMin": minutes,
+                "exercises": [
+                    {"name": "Agachamento goblet" if "perna" in focus.lower() or "glúteo" in focus.lower() else "Supino com halteres", "sets": 3, "reps": "8-12", "restSeconds": 60, "focus": focus},
+                    {"name": "Remada com halteres" if "força" in goal or "massa" in goal else "Step-up", "sets": 3, "reps": "10-12", "restSeconds": 60, "focus": "músculos principais"},
+                    {"name": "Prancha" if "core" in focus.lower() or "condicionamento" in goal else "Elevação lateral", "sets": 3, "reps": "12-15", "restSeconds": 45, "focus": "estabilidade"},
+                ],
+            }
+        )
+
+    return {
+        "summary": summary,
+        "weeklySchedule": schedule,
+        "notes": [
+            f"Frequência sugerida: {weekly} treinos por semana.",
+            f"Ambiente: {place}.",
+            f"Equipamentos disponíveis: {equipment_csv}.",
+            f"Nível: {level}.",
+        ],
+        "safetyNotes": [
+            "Ajuste o peso para manter boa execução e sem dor.",
+            "Se houver desconforto, reduza a carga ou pare e procure um profissional.",
+            "Mantenha 1 a 2 repetições de folga em cada série.",
+        ],
+    }
+
+
+def generate_workout_plan(message: str, context: dict | None = None) -> dict:
+    user_message = message or "Quero um treino personalizado"
+    plan_context = context or {}
+    try:
+        ans = reply(
+            build_workout_plan_prompt(user_message, {
+                **plan_context,
+                "goal": plan_context.get("goal") or "Condicionamento físico",
+                "level": plan_context.get("level") or "Intermediário",
+            }),
+            {
+                **plan_context,
+                "goal": plan_context.get("goal") or "Condicionamento físico",
+                "level": plan_context.get("level") or "Intermediário",
+            },
+        )
+        parsed = _extract_json_payload(ans.text)
+        if parsed:
+            return {
+                "summary": str(parsed.get("summary") or "Plano personalizado gerado pela Aster."),
+                "weeklySchedule": parsed.get("weeklySchedule") or [],
+                "notes": parsed.get("notes") or [],
+                "safetyNotes": parsed.get("safetyNotes") or [],
+                "model": ans.model,
+                "knowledgeHash": ans.knowledge_hash,
+            }
+    except Exception:
+        pass
+    fallback = build_fallback_workout_plan(plan_context)
+    fallback["model"] = getattr(settings, "OPENAI_MODEL", "fallback")
+    fallback["knowledgeHash"] = settings.ANS_HASH
+    return fallback
+
+
 def reply(message: str, context: dict | None = None) -> AnsReply:
     api_keys = [
         key.strip()

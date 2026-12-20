@@ -85,6 +85,52 @@ def _fake_interpret(message, profile_context=None, clarification_answer=None):
     VIDEO_DEMO_PROVIDER="",
     OPENAI_API_KEY="",
 )
+class WorkoutPlanApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username="planner",
+            email="planner@example.com",
+            password="SenhaSegura1!",
+        )
+        UserProfile.objects.get_or_create(user=self.user)
+        self.client.force_authenticate(user=self.user)
+
+    @override_settings(OPENAI_API_KEY="", OPENAI_API_KEYS=[])
+    def test_generates_workout_plan_without_llm(self):
+        res = self.client.post(
+            "/api/assistant/workout-plan/",
+            {
+                "message": "Quero emagrecer e ficar forte",
+                "goal": "Emagrecer",
+                "level": "Intermediário",
+                "place": "Casa",
+                "weeklyFrequency": 4,
+                "sessionMinutes": 45,
+                "equipment": ["Colchonete", "Halteres"],
+                "limitations": "nenhuma",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertIn("summary", res.data)
+        self.assertTrue(res.data["weeklySchedule"])
+        self.assertTrue(res.data["notes"])
+
+
+@override_settings(
+    WEB_SEARCH_PROVIDER="",
+    VIDEO_DEMO_PROVIDER="",
+    VIDEO_DEMO_API_KEY="",
+    VIDEO_DEMO_BASE_URL="",
+    VIDEO_DEMO_AVATAR_NEUTRAL="",
+    VIDEO_DEMO_AVATAR_WOMAN="",
+    VIDEO_DEMO_AVATAR_MAN="",
+    VIDEO_DEMO_VOICE_NEUTRAL="",
+    VIDEO_DEMO_VOICE_WOMAN="",
+    VIDEO_DEMO_VOICE_MAN="",
+    OPENAI_API_KEY="",
+)
 class ExerciseAssistApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
